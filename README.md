@@ -30,6 +30,7 @@ GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repos
 - `pipeline/stations.py`: gemessene Schneehöhen, tägliche Prüfung der Neuschneeprognose
 - `pipeline/terrain.py`: Höhenmodell, Kacheln, Modellhöhen
 - `pipeline/areas.py`: alle Skigebiete aus OpenSkiMap, einmal je Woche neu
+- Nur die Karte zum Einbetten: `?karte`, mit Hintergrundfarbe `?karte&grund=ffffff`
 - `config.json`: Kartenausschnitt
 - `site/`: die Webseite
 - `tests/`: `pip install pytest "pandas<3" swe2hs && python -m pytest`

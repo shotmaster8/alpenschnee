@@ -5,6 +5,8 @@
   const fmt = (v, d = 0) => (Math.abs(v) < 0.5 / 10 ** d ? 0 : v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
   const cmText = v => v < 0.5 ? '0' : fmt(v, v < 3 ? 1 : 0);
   const say = s => $('load').textContent = s;
+  const ask = new URLSearchParams(location.search), only = ask.has('karte'), ground0 = /^[0-9a-f]{6}$/i.test(ask.get('grund') || '') ? '#' + ask.get('grund') : null; // ?karte&grund=ffffff: nur die Karte, zum Einbetten
+  if (only) document.body.classList.add('only');
   try {
     const json = u => fetch(u, { cache: 'no-cache' }).then(r => { if (!r.ok) throw Error(u + ' (' + r.status + ')'); return r.json(); });
     const bitmap = b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -226,7 +228,7 @@
       const doy = (d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5, dec = -0.409 * Math.cos((doy + 10) / 365.25 * 6.2832), la = (N + S) / 2 * Math.PI / 180, ha = ((d.getUTCHours() + d.getUTCMinutes() / 60) + (W + E) / 30 - 12) * Math.PI / 12, alt = Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha), az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(dec) * Math.cos(la));
       const sun = clamp((alt + 0.05) * 5, 0, 1); if (sun > 0.02) U.uSun.value.set(-Math.sin(az), 0.55 + alt, Math.cos(az)).normalize(); else U.uSun.value.set(-0.6, 0.8, -0.5).normalize();
       if (sun > 0.02) U.uSunC.value.setRGB(0.9, 0.78 + 0.1 * sun, 0.62 + 0.24 * sun).multiplyScalar(0.35 + 0.6 * sun); else U.uSunC.value.setRGB(0.26, 0.34, 0.5);
-      U.uAmb.value.setRGB(0.15 + 0.13 * sun, 0.20 + 0.14 * sun, 0.31 + 0.10 * sun); const sky = new T3.Color(0.10 + 0.55 * sun, 0.15 + 0.62 * sun, 0.24 + 0.62 * sun); R.setClearColor(sky); U.uSky.value.setRGB(sky.r ** 2.2, sky.g ** 2.2, sky.b ** 2.2); lamp.intensity = 0.55 + 0.6 * sun; $('slider').value = t; const n = performance.now(); if (!playing || n - painted > 200) { painted = n; paint(); }
+      U.uAmb.value.setRGB(0.15 + 0.13 * sun, 0.20 + 0.14 * sun, 0.31 + 0.10 * sun); const sky = new T3.Color(0.10 + 0.55 * sun, 0.15 + 0.62 * sun, 0.24 + 0.62 * sun); R.setClearColor(ground0 || sky); U.uSky.value.setRGB(sky.r ** 2.2, sky.g ** 2.2, sky.b ** 2.2); lamp.intensity = 0.55 + 0.6 * sun; $('slider').value = t; const n = performance.now(); if (!playing || n - painted > 200) { painted = n; paint(); }
     }
 
     /* ---------- Anzeige ---------- */
@@ -348,7 +350,7 @@
     const put = (e, a) => { if (a) e.style.transform = `translate(${a[0]}px,${a[1]}px) translate(-50%,-100%)`; const v = a ? 'visible' : 'hidden'; if (e._v !== v) e.style.visibility = e._v = v; };
     function labels() {
       const used = [], free = (a, w, h) => a && a[0] > w && a[0] < vw - w && a[1] > h && !used.some(u => Math.abs(u[0] - a[0]) < u[2] + w && Math.abs(u[1] - a[1]) < h) ? (used.push([...a, w]), a) : null, off = 0.3 * view.d / 60, mess = $('m0').checked;
-      const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; put(tags[i], free(project(p.x, ground(p.x, p.z) + off, p.z), tags[i]._w, 32)); };
+      const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; put(tags[i], only ? null : free(project(p.x, ground(p.x, p.z) + off, p.z), tags[i]._w, 32)); };
       const many = Math.min(resorts.length, Math.round(24 * Math.max(1, 850 / view.d) ** 1.5)); one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); for (let i = 0; i < resorts.length; i++) if (i !== sel) { if (i < many) one(i); else put(tags[i], null); }
       put($('tip'), pick ? project(pick.x, ground(pick.x, pick.z3), pick.z3) : null);
     }
