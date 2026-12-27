@@ -37,7 +37,7 @@
     let shown = [null, null], t = 0;
 
     /* ---------- Szene ---------- */
-    const R = new T3.WebGLRenderer({ canvas: $('map'), antialias: true, powerPreference: 'high-performance' }); R.setPixelRatio(Math.min(devicePixelRatio, small ? 1.6 : 2));
+    const R = new T3.WebGLRenderer({ canvas: $('map'), antialias: true, powerPreference: 'high-performance' }); let sharp = Math.min(devicePixelRatio, small ? 1.6 : 2); R.setPixelRatio(sharp);
     const scene = new T3.Scene(), cam = new T3.PerspectiveCamera(38, 1, 0.05, 3000);
     // Blick: Punkt am Boden (x,y,z), Abstand d, Drehung a, Neigung p. "goal" ist das Ziel, "view" folgt weich.
     const goal = { x: 0, y: 0, z: 0, d: 100, a: 0, p: 0.8 }, view = { ...goal }, DMIN = 5, DMAX = WX * 3, PMIN = 0.05, STAGE = $('stage');
@@ -118,11 +118,12 @@
       for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); if (q.d < reach) { const cx = q.x + TX / 2 - view.x, cz = q.z + TZ / 2 - view.z; q.s = q.d + Math.hypot(cx, cz); l.push(q); } }
       l.sort((a, b) => a.s - b.s); const want = new Set(l.slice(0, MAXT));
       for (const q of tiles.values()) if (q.g && !want.has(q) && (q.d > reach * 1.2 || l.length > MAXT)) freeTile(q);
-      for (const q of want) if (!q.g && !q.p && loading < 3 && (q.bad || 0) < 3) loadTile(q);
+      for (const q of want) if (!q.g && !q.p && loading < (small ? 2 : 1 + (sharp >= 1.5)) && (q.bad || 0) < 3) loadTile(q);
     }
     const tileAt = (x, z) => tiles.get(clamp(Math.floor((z + WZ / 2) / TZ), 0, meta.rows - 1) * meta.cols + clamp(Math.floor((x + WX / 2) / TX), 0, meta.cols - 1));
     const groundKm = (x, z) => { const q = tileAt(x, z); return gridH(q?.g || base, x, z); }, ground = (x, z) => groundKm(x, z) * U.uEx.value;
 
+    let flakes;
     /* ---------- Niederschlag rund um den Blickpunkt ---------- */
     { const n = small ? 9000 : 22000, p = new Float32Array(n * 3), r = new Float32Array(n); for (let i = 0; i < n; i++) { p.set([Math.random(), Math.random(), Math.random()], i * 3); r[i] = Math.random(); }
       const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(p, 3)); g.setAttribute('r', new T3.BufferAttribute(r, 1));
@@ -135,7 +136,7 @@
           vec4 p=modelViewMatrix*vec4(w,1.);vA=on*smoothstep(0.,.12,k)*smoothstep(1.,.96,k);
           gl_PointSize=vA<.01?0.:clamp(uPx*z*mix(.26+.2*r,.75,vR)/-p.z,mix(1.6,5.,vR),mix(10.,34.,vR));gl_Position=projectionMatrix*p;}`,
         fragmentShader: `varying float vR,vA;void main(){if(vA<.01)discard;vec2 d=gl_PointCoord-.5;float s=smoothstep(.5,.15,length(d)),q=smoothstep(.09,.02,abs(d.x+d.y*.06))*smoothstep(.5,.3,abs(d.y));gl_FragColor=vec4(mix(vec3(1.),vec3(.20,.50,.92),vR),vA*mix(s*.95,q*.95,vR));}` }));
-      m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
+      m.frustumCulled = false; m.renderOrder = 3; scene.add(m); flakes = [g, n]; }
 
     /* ---------- Skifahrer: Deko, ab und zu auf den Hängen im Bild ---------- */
     const lamp = new T3.HemisphereLight(0xffffff, 0x8899aa, 1.1), key = new T3.DirectionalLight(0xffffff, 0.8); key.position.set(-3, 5, 4); scene.add(lamp, key);
@@ -222,7 +223,7 @@
     async function source(demo, keep) { // Datensatz laden: Prognose, neuer Stand oder erfundene Demo
       const d = demo ? 'demo/' : 'data/', [a, b] = await Promise.all([json(d + 'status.json'), json(d + 'resorts.json')]), at = t0 + t * 36e5, name = resorts[sel].name; for (const k of crew) { k.on = k.all.visible = false; k.t.material.opacity = 0; } gen++; for (const f of frames.values()) drop(f); frames.clear(); shown = [null, null]; dir = d; st = a; resorts = b; TT = st.hours; t0 = Date.parse(st.start); U.uG.value = gv(st.g); U.uK.value = gv(st.h); U.uHl.value = st.h[5]; $('demo').hidden = !demo; $('slider').max = TT; sel = Math.max(0, resorts.findIndex(r => r.name === name)); wire(); build(); setTime(keep ? (at - t0) / 36e5 : t); bars(); fill(); }
     document.querySelectorAll('[name=src]').forEach(x => x.onchange = () => source(x.value === 'demo').catch(e => { $('demo').hidden = false; $('demo').textContent = 'Daten nicht geladen: ' + e.message; }));
-    fetch('demo/status.json').then(r => { $('srcs').hidden = !r.ok; }).catch(() => {});
+    $('srcs').hidden = !meta.demo;
     $('how').onclick = () => $('info').showModal(); $('info').onclick = e => { if (e.target === $('info') || e.target.closest('.x')) $('info').close(); };
     addEventListener('keydown', e => { if (/INPUT|SELECT|BUTTON/.test(e.target.tagName)) return; if (e.code === 'Space') { e.preventDefault(); $('play').click(); } if (e.key === '+' || e.key === '=') zoom(0.6); if (e.key === '-') zoom(1.7); const w = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (w) { e.preventDefault(); if (flight) start(); const c = Math.cos(goal.a), n = Math.sin(goal.a), m = goal.d * 0.14; goal.x += (w[0] * c + w[1] * n) * m; goal.z += (-w[0] * n + w[1] * c) * m; limit(goal); used(); } });
 
@@ -300,8 +301,13 @@
       one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); for (const i of order) if (i !== sel) one(i);
       put($('tip'), pick ? project(pick.x, ground(pick.x, pick.z3), pick.z3) : null);
     }
+    // Zu langsam? Dann erst weniger scharf, dann weniger Flocken. Ausreißer und Hintergrund zählen nicht.
+    const pace = []; let thin = 1;
+    function ease(ms) { if (document.hidden || ms > 250 || loading || playing) { pace.length = 0; return; } pace.push(ms); if (pace.length < 45) return; const mid = pace.sort((a, b) => a - b)[22]; pace.length = 0; if (mid < 27) return;
+      if (sharp > Math.min(1, devicePixelRatio) + 0.01) { sharp = Math.max(Math.min(1, devicePixelRatio), sharp * 0.8); R.setPixelRatio(sharp); vw = 0; } else if (thin > 0.4) { thin *= 0.7; flakes[0].setDrawRange(0, Math.round(flakes[1] * thin)); } }
     let last = performance.now(), lodAt = 0, needle = null;
     function tick(now, step) {
+      if (!step) ease(now - last);
       const dt = step ?? Math.min(0.06, (now - last) / 1000); last = now; size(); if (!calm || playing) U.uTime.value += dt;
       if (playing) { const h = Math.min(TT - 1, t | 0), nx = frame(Math.min(TT, h + 2)); frame(Math.min(TT, h + 3)); if (frame(h).s && frame(h + 1).s && (nx.s || t - h < 0.8)) { const v = t + dt * 2; setTime(v); if (v >= TT) { playing = false; setPlay(); } } }
       if (flight) { const f = flight, m = f.to; f.k = Math.min(1, f.k + dt / f.T); const e = f.k * f.k * (3 - 2 * f.k); view.x = mix(f.f.x, m.x, e); view.y = mix(f.f.y, m.y, e); view.z = mix(f.f.z, m.z, e); view.a = mix(f.f.a, m.a, e); view.p = mix(f.f.p, m.p, e); view.d = Math.exp(mix(Math.log(f.f.d), Math.log(m.d), e)) + f.hop * Math.sin(Math.PI * e) ** 2; Object.assign(goal, f.k < 1 ? view : m); if (f.k >= 1) { Object.assign(view, m); flight = null; } }
@@ -316,7 +322,7 @@
     const nowT = (Date.now() - t0) / 36e5, stale = nowT > TT; $('slider').max = TT; build(); const best = resorts.map(r => r.s[0].c[TT]); sel = best.indexOf(Math.max(...best)); Object.assign(goal, homeView()); limit(goal); Object.assign(view, goal);
     function fill() { const run = new Date(st.run); $('stamp').textContent = `Modelllauf ${day(run)}, ${clock(run)}` + (Date.now() > t0 + TT * 36e5 ? ' (abgelaufen)' : '') + (st.now ? `, Kurzfrist ${clock(new Date(st.now))}` : ''); $('from').textContent = `Neuschnee seit ${day(dateAt(0))}, ${clock(dateAt(0))}`; } fill();
     if (st.check) $('check').textContent = `Temperatur: ${st.check.n} Messstationen zum Start dieses Laufs, mittlere Abweichung ${fmt(st.check.mae, 1)} °C. ` + (st.check.used ? `Mit Messwerten korrigiert sind es an ausgelassenen Stationen noch ${fmt(st.check.cv, 1)} °C. Die Korrektur klingt über etwa einen Tag ab.` : 'Eine Korrektur mit Messwerten hätte nichts verbessert und wurde nicht angewendet.');
-    setTime(stale ? 0 : clamp(nowT, 0, TT)); bars(); setPlay(); $('load').hidden = true;
+    setTime(stale ? 0 : clamp(nowT, 0, TT)); bars(); setPlay(); setTimeout(used, 12000); $('load').hidden = true;
     window.__t = { tick, setTime, choose, values, lod, home, fly, cam, view, goal, crew, hit, project, U, tiles, frames, shown: () => shown, resorts: () => resorts, stop: () => R.setAnimationLoop(null), busy: () => loading + [...frames.values()].filter(f => f.busy).length };
     R.setAnimationLoop(n => tick(n));
   } catch (e) { console.error(e); $('load').hidden = false; say('Die Karte konnte nicht geladen werden: ' + e.message); }
