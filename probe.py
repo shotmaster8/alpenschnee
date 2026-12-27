@@ -1,37 +1,19 @@
-import json,urllib.request as u,gzip,re
-def get(x,n=None):
-    r=u.Request(x,headers={'User-Agent':'alpenschnee (GitHub Actions)'})
-    with u.urlopen(r,timeout=60) as f: b=f.read(n) if n else f.read()
-    return gzip.decompress(b) if b[:2]==b'\x1f\x8b' and not n else b
-def t(name,f):
-    print('\n#####',name)
-    try: f()
-    except Exception as e: print('FEHLER',repr(e)[:300])
-
-import csv,io,collections
-def fr():
-    B='https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/'
-    print(get(B+'Q_descriptif_champs_autres-parametres.csv').decode('utf8','replace')[:4200])
-    for d in ('73','74','05','38','04','06'):
-        x=get(B+f'Q_{d}_latest-2025-2026_autres-parametres.csv.gz').decode('utf8','replace');r=list(csv.DictReader(io.StringIO(x),delimiter=';'))
-        if d=='73': print(list(r[0]))
-        last=max(q['AAAAMMJJ'] for q in r);k=[c for c in r[0] if 'NEIG' in c and not c.startswith('Q')]
-        for c in k:
-            z=[q for q in r if q[c].strip()];m=max([q['AAAAMMJJ'] for q in z] or ['-']);n=[q for q in z if q['AAAAMMJJ']>='20261224'];print(d,last,c,'letzter',m,'Stationen seit 24.12.:',len({q['NUM_POSTE'] for q in n}),[(q['NOM_USUEL'],q['ALTI'],q['AAAAMMJJ'],q[c]) for q in n if q['AAAAMMJJ']==m][:6])
-t('Frankreich',fr)
-def pi():
-    d=json.loads(get('https://utility.arpa.piemonte.it/meteoidro/stazione_meteorologica/?format=json'))['results']
-    print({k:v for k,v in d[0].items() if k!='sensori_meteo'});print(collections.Counter(s['id_parametro'] for q in d for s in q['sensori_meteo'] if not s['data_fine']))
-    for x in ('dati_giornalieri_meteo_latest_date/?format=json','dati_giornalieri_meteo/?format=json&data=2026-12-26','dati_giornalieri_meteo/?format=json&data_min=2026-12-25&data_max=2026-12-26'):
-        try: print(x,get('https://utility.arpa.piemonte.it/meteoidro/'+x).decode()[:1200])
-        except Exception as e: print(x,repr(e)[:200])
-t('Piemont',pi)
-def ar():
-    F=json.loads(get('https://static.avalanche.report/weather_stations/stations.geojson'))['features'];h=[f for f in F if f['properties'].get('HS') is not None];print(len(h),collections.Counter(f['properties'].get('operator') for f in h),collections.Counter((f['properties'].get('LWD-Region') or '')[:5] for f in h));print(sorted((f['properties']['date'][:13],) for f in h)[:3]);print([(f['properties']['name'],f['geometry']['coordinates'],f['properties']['HS'],f['properties'].get('HSD24')) for f in h[::9]])
-t('avalanche.report',ar)
-def si():
-    x=get('https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl/observationAms_si_latest.xml').decode()
-    for m in re.findall(r'<metData>.*?</metData>',x,re.S):
-        g=lambda k:(re.search(f'<{k}>([^<]*)<',m) or [0,None])[1]
-        if g('snow') is not None: print(g('domain_title'),g('domain_lat'),g('domain_lon'),g('domain_altitude'),g('snow'),g('t'),g('valid_UTC'))
-t('Slowenien',si)
+import json,urllib.request as u,collections,time
+def get(x):
+    r=u.Request(x,headers={'User-Agent':'alpenschnee (GitHub Actions)'});t=time.time()
+    with u.urlopen(r,timeout=600) as f: b=f.read();print(x,len(b)/1e6,'MB',round(time.time()-t),'s',f.headers.get('last-modified'));return json.loads(b)
+B='https://tiles.openskimap.org/geojson/'
+a=get(B+'ski_areas.geojson')['features'];print(len(a));print(json.dumps(a[0],ensure_ascii=False)[:3500])
+def pt(g):
+    c=g['coordinates']
+    while isinstance(c[0],list): c=c[0]
+    return c
+al=[f for f in a if 5.5<pt(f['geometry'])[0]<16.4 and 43.6<pt(f['geometry'])[1]<48]
+P=[f['properties'] for f in al];print('Alpenkasten',len(al),collections.Counter(p.get('status') for p in P),collections.Counter(tuple(p.get('activities') or []) for p in P),collections.Counter(f['geometry']['type'] for f in al))
+z=[f for f in al if f['properties'].get('name') and 'Tirol' in json.dumps(f['properties'].get('places') or f['properties'].get('location') or '')][:2]
+for f in z: f['geometry']={'type':f['geometry']['type'],'pt':pt(f['geometry'])};print(json.dumps(f,ensure_ascii=False)[:3500])
+def km(p): 
+    s=(p.get('statistics') or {}).get('runs',{}).get('byActivity',{}).get('downhill',{}).get('byDifficulty',{});return sum(x.get('lengthInKm',0) for x in s.values())
+P=[p for p in P if 'downhill' in (p.get('activities') or [])];P.sort(key=km,reverse=True);print(len(P));print([(p.get('name'),round(km(p)),p.get('status'),(p['statistics']['lifts'].get('minElevation'),p['statistics']['lifts'].get('maxElevation'))) for p in P[:45]])
+print('ohne Namen',sum(not p.get('name') for p in P),'km>0',sum(km(p)>0 for p in P),'>1',sum(km(p)>1 for p in P),'>5',sum(km(p)>5 for p in P))
+l=get(B+'lifts.geojson')['features'];print(len(l));f=next(x for x in l if x['properties'].get('skiAreas'));print(json.dumps(f,ensure_ascii=False)[:2500]);print(collections.Counter(x['properties'].get('status') for x in l),collections.Counter(x['geometry']['type'] for x in l))
