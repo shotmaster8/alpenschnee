@@ -1,6 +1,7 @@
 __pycache__/
 .pytest_cache/
 _site/
-terrain/
+/terrain/
+/areas/
 live/
 model/

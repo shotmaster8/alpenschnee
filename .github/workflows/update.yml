@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: terrain
-          key: terrain-${{ hashFiles('config.json', 'pipeline/terrain.py', 'pipeline/resorts.json', 'pipeline/common.py') }}
+          key: terrain-${{ hashFiles('config.json', 'pipeline/terrain.py', 'pipeline/common.py') }}
       - name: Gelände bauen (nur beim ersten Mal)
         if: steps.terrain.outputs.cache-hit != 'true'
         env: { GDAL_DISABLE_READDIR_ON_OPEN: EMPTY_DIR, GDAL_HTTP_MAX_RETRY: "5", GDAL_HTTP_RETRY_DELAY: "3", AWS_NO_SIGN_REQUEST: "YES" }
@@ -53,6 +53,29 @@ jobs:
         with:
           path: terrain
           key: ${{ steps.terrain.outputs.cache-primary-key }}
+
+      - name: Woche
+        id: week
+        run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Skigebiete aus dem Zwischenspeicher
+        id: areas
+        uses: actions/cache/restore@v6
+        with:
+          path: areas
+          key: areas-${{ hashFiles('config.json', 'pipeline/areas.py', 'pipeline/terrain.py') }}-${{ steps.week.outputs.w }}
+          restore-keys: areas-
+      - name: Skigebiete laden (einmal je Woche)
+        id: newareas
+        if: steps.areas.outputs.cache-hit != 'true'
+        run: |
+          if python -m pipeline.areas terrain areas; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [ -f areas/resorts.json ]; then echo "::warning::Skigebiete nicht erneuert, alter Stand bleibt"
+          else exit 1; fi
+      - if: steps.newareas.outputs.ok == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: areas
+          key: ${{ steps.areas.outputs.cache-primary-key }}
 
       - name: Modelllauf aus dem Zwischenspeicher
         uses: actions/cache/restore@v6
@@ -74,11 +97,11 @@ jobs:
         run: |
           mkdir -p _site/data model
           before=$(ls model | head -1 | cut -c1-10)
-          python -m pipeline.forecast terrain model _site/data live
+          python -m pipeline.forecast terrain areas model _site/data live
           run=$(ls model | head -1 | cut -c1-10)
           echo "run=$run" >> "$GITHUB_OUTPUT"
           if [ "$run" != "$before" ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
-          cp site/* _site/
+          cp -r site/* _site/
           sed -i "s/app\.js\"/app.js?v=${GITHUB_SHA::8}\"/" _site/index.html   # neuer Code kommt sofort an
           mkdir _site/terrain _site/live
           cp terrain/*.png terrain/meta.json _site/terrain/

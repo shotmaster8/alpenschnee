@@ -65,16 +65,22 @@ class Depth:
         c = m[0]
         return np.stack([c * self.at(m, z + d) + (1 - c) * np.interp(z + d, self.zz, self.hh) for d in levels]), c
 
-    def point(self, la, lo, z):
-        """(Schätzung oder None, nächste passende Station oder None)"""
+    def points(self, la, lo, z):
+        """Je Ort (Schätzung oder None, nächste passende Station oder None)"""
         if not self.ok:
-            return None, None
-        m = self.moments(np.float64(la), np.float64(lo))
-        d = np.sqrt(km2(la, lo, self.a[:, 0], self.a[:, 1]))
-        near = np.where((d < 15) & (abs(self.a[:, 2] - z) < 700))[0]
-        i = near[np.argmin(d[near] + abs(self.a[near, 2] - z) / 60)] if len(near) else None
-        st = None if i is None else dict(name=self.s[i]["name"], alt=int(self.a[i, 2]), hs=int(self.a[i, 3]), km=round(float(d[i])), time=self.s[i].get("time"))
-        return (None if m[0] < .5 else round(float(self.at(m, z)))), st
+            return [(None, None)] * len(la)
+        m = self.moments(la, lo)
+        cm, out = self.at(m, z), []
+        for k in range(len(la)):
+            d = np.sqrt(km2(la[k], lo[k], self.a[:, 0], self.a[:, 1]))
+            dz = abs(self.a[:, 2] - z[k])
+            near = np.where((d < 15) & (dz < 700))[0]
+            st = None
+            if len(near):
+                i = near[np.argmin(d[near] + dz[near] / 60)]
+                st = dict(name=self.s[i]["name"], alt=int(self.a[i, 2]), hs=int(self.a[i, 3]), km=round(float(d[i])), time=self.s[i].get("time"))
+            out.append((None if m[0][k] < .5 else round(float(cm[k])), st))
+        return out
 
 
 def _up(f, k, shape):

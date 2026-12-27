@@ -164,7 +164,7 @@ def render(out, z, hours, run, times, resorts, stations=(), nc=None):
     out, la, lo = Path(out), *grid()
     if z.shape != (len(la), len(lo)):
         raise RuntimeError("Modellhöhen passen nicht zum Gitter, Gelände neu bauen")
-    pts = [(p, r["top"] if e == 0 else r["base"]) for r in resorts for e, p in ((0, r["path"][0]), (1, r["path"][-1]))]
+    pts = [(r[k][:2], r[k][2]) for r in resorts for k in ("t", "b")]
     pts += [((s["lat"], s["lon"]), s["alt"]) for s in stations]
     at = Sampler([p[0][0] for p in pts], [p[0][1] for p in pts])
     dz = np.array([p[1] for p in pts]) - at(z)
@@ -197,14 +197,14 @@ def render(out, z, hours, run, times, resorts, stations=(), nc=None):
     if len(rows) != len(times):
         raise RuntimeError(f"{len(rows)} statt {len(times)} Stunden")
     q = np.array(rows)                                # Stunde, Größe, Punkt
-    ser = lambda n: dict(c=[0] + q[:, 0, n].round(1).tolist(), p=q[:, 1, n].round(2).tolist(), f=q[:, 2, n].round(2).tolist(), t=q[:, 3, n].round(1).tolist())
+    ser = lambda n: dict(c=[0] + q[:, 0, n].round(1).tolist(), p=q[:, 1, n].round(1).tolist(), f=q[:, 2, n].round(1).tolist(), t=q[:, 3, n].round().astype(int).tolist())
     lay = depth.Depth(stations)
     print("Schneehöhe an ausgelassenen Stationen:", lay.error)
     if lay.ok:                                         # gemessene Schneehöhe, auf das Gelände übertragen
         f, trust = lay.field(z, snow.LEVELS)
         save_png(out / "depth.png", np.vstack([np.dstack([enc_sqrt(half(v), CM_MAX) for v in f]), np.repeat(np.round(half(trust) * 255).astype(np.uint8)[..., None], 3, 2)]))
-    full = lambda r: [dict(zip(("cm", "near"), lay.point(*r["path"][e], h))) for e, h in ((0, r["top"]), (-1, r["base"]))]
-    dump(out / "resorts.json", [{**r, "s": [ser(2 * i), ser(2 * i + 1)], "d": full(r)} for i, r in enumerate(resorts)])
+    known = lay.points(np.array([p[0][0] for p in pts[:n]]), np.array([p[0][1] for p in pts[:n]]), np.array([p[1] for p in pts[:n]], float))
+    dump(out / "resorts.json", [{**r, "s": [ser(2 * i), ser(2 * i + 1)], "d": [known[2 * i][0], known[2 * i + 1][0]], "near": known[2 * i][1]} for i, r in enumerate(resorts) if not lay.ok or known[2 * i][0] is not None])
     dump(out / "pred.json", dict(run=run.isoformat(), start=times[0].isoformat(), st={s["id"]: ser(n + i)["c"] for i, s in enumerate(stations)}))
     hl, hx = half(np.zeros(z.shape)).shape
     dump(out / "status.json", dict(
@@ -213,7 +213,7 @@ def render(out, z, hours, run, times, resorts, stations=(), nc=None):
     return q
 
 
-def main(terrain, model, out, live):
+def main(terrain, areas, model, out, live):
     import json
 
     from . import stations
@@ -231,11 +231,11 @@ def main(terrain, model, out, live):
         print("Kurzfristprognose:", nc and nc[0])
     except Exception as e:
         print("::warning::Kurzfristprognose nicht verfügbar:", repr(e))
-    render(out, np.load(terrain / "oro.npy").astype(float), fetch(times, run, model), run, times, json.loads((terrain / "resorts.json").read_text()), st, nc)
+    render(out, np.load(terrain / "oro.npy").astype(float), fetch(times, run, model), run, times, json.loads((Path(areas) / "resorts.json").read_text()), st, nc)
     if st:
         stations.update(live, st, json.loads((Path(out) / "pred.json").read_text()))
     print("fertig:", run)
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

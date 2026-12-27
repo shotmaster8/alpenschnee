@@ -16,6 +16,7 @@ Der erste Lauf lädt das Höhenmodell der Alpen und dauert länger. Danach steht
 |---|---|
 | Kurzfristprognose und Messwerte holen, Karte neu rechnen und veröffentlichen | alle 30 Minuten |
 | Wettermodell laden | bei jedem neuen Lauf, etwa alle 3 Stunden |
+| Skigebiete laden | einmal je Woche |
 | Gelände bauen | einmal, danach aus dem Cache |
 
 GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repositories schaltet GitHub Zeitpläne nach 60 Tagen ohne Aktivität ab, dann unter *Actions* wieder einschalten.
@@ -27,8 +28,8 @@ GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repos
 - `pipeline/nowcast.py`: Kurzfristprognose für die nächsten drei Stunden (Österreich und Nachbargebiete)
 - `pipeline/depth.py`: Schneehöhe im Gelände, geschätzt aus den Messstationen
 - `pipeline/stations.py`: gemessene Schneehöhen, tägliche Prüfung der Neuschneeprognose
-- `pipeline/terrain.py`: Höhenmodell, Kacheln, Hanglinien für die Skifahrer
-- `pipeline/resorts.json`: Skigebiete: Name, Land, Breite, Länge, Berg, Tal. Hier lassen sich weitere ergänzen.
+- `pipeline/terrain.py`: Höhenmodell, Kacheln, Modellhöhen
+- `pipeline/areas.py`: alle Skigebiete aus OpenSkiMap, einmal je Woche neu
 - `config.json`: Kartenausschnitt
 - `site/`: die Webseite
 - `tests/`: `pip install pytest "pandas<3" swe2hs && python -m pytest`
@@ -53,4 +54,5 @@ Die Schneehöhe ist aus Messstationen geschätzt (mittlerer Fehler steht auf der
 - Messwerte Frankreich: Météo-France, Licence Ouverte 2.0
 - Messwerte Lombardei: ARPA Lombardia, dati.lombardia.it
 - Messwerte Südtirol: Open Data Hub
+- Skigebiete: © OpenStreetMap-Mitwirkende, über [OpenSkiMap](https://openskimap.org), ODbL
 - Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA

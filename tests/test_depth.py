@@ -13,9 +13,10 @@ def make(n=200, noise=5):
 
 def test_profile_is_recovered_and_unknown_regions_stay_empty():
     d = Depth(make())
-    cm, near = d.point(la[250], lo[130], 2200)
+    one = lambda a, b, z: d.points(np.array([a]), np.array([b]), np.array([z], float))[0]
+    cm, near = one(la[250], lo[130], 2200)
     assert abs(cm - 90) < 20 and (near is None or near["km"] < 15)
-    assert d.point(la[250], lo[-30], 2200) == (None, None)
+    assert one(la[250], lo[-30], 2200) == (None, None)
 
 
 def test_field_shape_and_trust():
@@ -23,12 +24,12 @@ def test_field_shape_and_trust():
     z = np.full((len(la), len(lo)), 1800.)
     f, c = d.field(z, [-500, 0, 500])
     assert f.shape == (3, *z.shape) and (f[2] >= f[0]).all() and c[250, 130] > .8 and c[250, -30] == 0
-    cm = d.point(la[250], lo[130], 1800)[0]
+    cm = d.points(la[250:251], lo[130:131], np.array([1800.]))[0][0]
     assert abs(f[1][250, 130] - cm) < 6
 
 
 def test_without_stations():
-    assert not Depth([]).ok and Depth([]).point(47, 11, 2000) == (None, None)
+    assert not Depth([]).ok and Depth([]).points([47], [11], [2000]) == [(None, None)]
 
 
 def test_dead_sensor_is_dropped_and_error_reported():

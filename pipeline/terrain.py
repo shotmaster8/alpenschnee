@@ -1,6 +1,5 @@
-"""Baut das Gelände: Übersicht, Detailkacheln (~62 m), Modellhöhen und Abfahrtslinien. Läuft nur einmal, danach aus dem Cache."""
+"""Baut das Gelände: Übersicht, Detailkacheln (~62 m) und Modellhöhen. Läuft nur einmal, danach aus dem Cache."""
 import heapq
-import json
 import os
 import sys
 import time
@@ -9,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .common import CFG, DLAT, DLON, E, N, ROOT, S, W, dump, enc_height, grid, save_png
+from .common import CFG, DLAT, DLON, E, N, S, W, dump, enc_height, grid, save_png
 
 TW, TH = 624, 448                                   # Bildpunkte je Kachel
 COLS, ROWS = round((E - W) / CFG["tile_lon"]), round((N - S) / CFG["tile_lat"])
@@ -90,21 +89,8 @@ def model_heights(H):
 KMX, KMY = 111.32 * np.cos(np.radians((N + S) / 2)) / PLON, 111.2 / PLAT
 
 
-def snap(H, la, lo, top):
-    """Startpunkt: Stelle mit passender Höhe möglichst nah an der angegebenen Lage."""
-    r, c = int((N - la) * PLAT), int((lo - W) * PLON)
-    ry, rx = int(2.5 / KMY), int(2.5 / KMX)
-    y0, x0 = max(r - ry, 2), max(c - rx, 2)
-    w = H[y0:min(r + ry, NY - 2), x0:min(c + rx, NX - 2)]
-    yy, xx = np.mgrid[y0:y0 + w.shape[0], x0:x0 + w.shape[1]]
-    d = np.hypot((yy - r) * KMY, (xx - c) * KMX)
-    i = np.unravel_index((np.maximum(abs(w - top) - 15, 0) / 40 + d).argmin(), w.shape)
-    return y0 + i[0], x0 + i[1]
-
-
-def descent(H, start, base):
+def descent(H, start, base, m=260):
     """Günstigster Weg bergab bis zur Talhöhe (Dijkstra): Anstiege, Flachstücke und Felsstufen kosten."""
-    m = 260
     y0, x0 = max(start[0] - m, 0), max(start[1] - m, 0)
     from scipy.ndimage import gaussian_filter
     Z = gaussian_filter(H[y0:start[0] + m, x0:start[1] + m], 1.4)
@@ -140,25 +126,6 @@ def descent(H, start, base):
     return p[np.unique(np.linspace(0, len(p) - 1, min(len(p), 80)).astype(int))]
 
 
-def resorts(H):
-    out = []
-    for name, land, la, lo, top, base in json.loads((ROOT / "pipeline/resorts.json").read_text()):
-        if not (S + .02 < la < N - .02 and W + .02 < lo < E - .02):
-            continue
-        y, x = snap(H, la, lo, top)
-        z = float(H[y, x])
-        p = descent(H, (y, x), base)
-        if abs(z - top) > 90 or p is None:
-            print(f"AUSGELASSEN {name}: Höhe {z:.0f} statt {top} m, Weg {'ja' if p is not None else 'nein'}")
-            continue
-        km = float(np.hypot(np.diff(p[:, 0]) * KMY, np.diff(p[:, 1]) * KMX).sum())
-        end = p[-1].astype(int)
-        out.append(dict(name=name, land=land, top=round(z), base=round(float(H[end[0], end[1]])), km=round(km, 1),
-                        path=[[round(N - (a + .5) / PLAT, 5), round(W + (b + .5) / PLON, 5)] for a, b in p]))
-    print(len(out), "Skigebiete")
-    return out
-
-
 def main(out):
     out = Path(out)
     H = mosaic()
@@ -176,8 +143,7 @@ def main(out):
     z = model_heights(H)
     np.save(out / "oro.npy", z.astype(np.float32))
     save_png(out / "oro.png", enc_height(z))
-    dump(out / "resorts.json", resorts(H))
-    dump(out / "meta.json", dict(west=W, east=E, south=S, north=N, cols=COLS, rows=ROWS, tw=TW, th=TH, tiles=tiles))
+    dump(out / "meta.json", dict(west=W, east=E, south=S, north=N, cols=COLS, rows=ROWS, tw=TW, th=TH, tiles=tiles, rim=CFG["rim"]))
     print(f"{len(tiles)} Kacheln, höchster Punkt {H.max():.0f} m")
 
 

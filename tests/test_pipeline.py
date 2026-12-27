@@ -140,7 +140,7 @@ def test_fetch_any_layout(srv, small, asc, order, monkeypatch):
 def test_full_run(srv, small, tmp_path):
     yy, xx = np.meshgrid(*small, indexing="ij")
     z = truth(0, yy, xx)[0]
-    res = [dict(name="Test", top=2100, base=900, km=1, path=[[float(small[0][20]), float(small[1][20])], [float(small[0][22]), float(small[1][21])]])]
+    res = [dict(name="Test", km=1, t=[float(small[0][20]), float(small[1][20]), 2100], b=[float(small[0][22]), float(small[1][21]), 900])]
     st = stations.load()
     assert len(st) == 16 and next(s for s in st if s["id"] == "SX0")["d"] == 12 and "hs" not in next(s for s in st if s["id"] == "SX14")
     run, ts = forecast.latest()
@@ -199,8 +199,8 @@ def test_cache_and_main(srv, small, tmp_path, monkeypatch):
     yy, xx = np.meshgrid(*small, indexing="ij")
     (tmp_path / "terrain").mkdir()
     np.save(tmp_path / "terrain/oro.npy", truth(0, yy, xx)[0])
-    common.dump(tmp_path / "terrain/resorts.json", [dict(name="Test", top=2100, base=900, km=1, path=[[float(small[0][20]), float(small[1][20])], [float(small[0][22]), float(small[1][21])]])])
-    go = lambda: forecast.main(tmp_path / "terrain", tmp_path / "model", tmp_path / "data", tmp_path / "live")
+    common.dump(tmp_path / "areas/resorts.json", [dict(name="Test", km=1, t=[float(small[0][20]), float(small[1][20]), 2100], b=[float(small[0][22]), float(small[1][21]), 900])])
+    go = lambda: forecast.main(tmp_path / "terrain", tmp_path / "areas", tmp_path / "model", tmp_path / "data", tmp_path / "live")
     big = lambda: sum(p.startswith("/grid/forecast/" + forecast.SET) for p, _ in Mock.calls)
     (tmp_path / "model").mkdir()
     (tmp_path / "model/alt.npy").write_bytes(b"x")

@@ -23,7 +23,7 @@
     const toLL = (x, z) => [N - (z / WZ + 0.5) * (N - S), W + (x / WX + 0.5) * (E - W)];
 
     /* ---------- Umriss: Alpenrand statt Rechteck ---------- */
-    const RIM = [7.35,43.7,7.75,43.8,8.1,43.95,8.4,44.25,7.85,44.38,7.55,44.5,7.4,44.7,7.38,44.95,7.5,45.2,7.85,45.42,8.2,45.58,8.65,45.7,9.1,45.76,9.5,45.72,9.85,45.68,10.3,45.55,10.7,45.52,11.05,45.5,11.45,45.62,11.85,45.74,12.35,45.93,12.75,46.05,13.2,46.09,13.55,46.0,14,45.87,14.45,46.05,14.85,46.14,15.25,46.28,15.65,46.45,15.5,46.75,15.4,46.98,15.75,47.18,16.1,47.33,16.28,47.6,16.2,47.85,15.9,47.98,14.5,47.98,13.85,47.98,13.1,47.94,12.6,47.88,12,47.83,11.5,47.8,11,47.73,10.6,47.7,10.2,47.65,9.75,47.58,9.35,47.45,8.85,47.27,8.3,47.08,7.65,46.9,7.05,46.72,6.75,46.5,6.4,46.4,6.02,46.15,5.85,45.9,5.62,45.6,5.52,45.25,5.52,44.8,5.52,44.4,5.52,44.05,5.95,43.8,6.75,43.62];
+    const RIM = meta.rim;
     const rim = (() => {
       let P = []; for (let i = 0; i < RIM.length; i += 2) P.push(toXZ(RIM[i + 1], RIM[i]));
       for (let k = 0; k < 2; k++) P = P.flatMap((a, i) => { const b = P[(i + 1) % P.length]; return [[a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]]; }); // Ecken runden
@@ -158,12 +158,24 @@
         vertexShader: `attribute float r;uniform sampler2D uH,uE;uniform float uTime,uPx,uL,uEx;uniform vec2 uC;varying float vR,vA;${FIELD}
         void main(){vec2 w2=uC+(fract(position.xy-uC/uL)-.5)*uL,u=w2/${WX_}+.5;vec2 f=weather(u);float gr=texture2D(uH,u).r,wet=step(gr,f.g);
           float k=fract(position.z+uTime*mix(.10,.32,wet)*(.8+.4*r)),y=mix(max(5.2,gr+1.),gr,k);vR=step(y,f.g);
-          float in_=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.),on=in_*step(0.,texture2D(uE,u).r)*step(.03,f.r)*step(r,1.-exp(-f.r*.85)),z=uL/75.;
+          float in_=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.),on=in_*step(0.,texture2D(uE,u).r)*step(.03,f.r)*step(r,1.-exp(-f.r*mix(.8,1.8,smoothstep(75.,300.,uL)))),z=uL/75.;
           vec3 w=vec3(w2.x,y*uEx,w2.y);w.xz+=(1.-vR)*.35*z*vec2(sin(uTime*.9+r*40.),cos(uTime*.7+r*60.));
-          vec4 p=modelViewMatrix*vec4(w,1.);vA=on*smoothstep(0.,.12,k)*smoothstep(1.,.96,k);
-          gl_PointSize=vA<.01?0.:clamp(uPx*z*mix(.26+.2*r,.75,vR)/-p.z,mix(1.6,5.,vR),mix(10.,34.,vR));gl_Position=projectionMatrix*p;}`,
-        fragmentShader: `varying float vR,vA;void main(){if(vA<.01)discard;vec2 d=gl_PointCoord-.5;float s=smoothstep(.5,.15,length(d)),q=smoothstep(.09,.02,abs(d.x+d.y*.06))*smoothstep(.5,.3,abs(d.y));gl_FragColor=vec4(mix(vec3(1.),vec3(.20,.50,.92),vR),vA*mix(s*.95,q*.95,vR));}` }));
+          vec4 p=modelViewMatrix*vec4(w,1.);vA=on*smoothstep(0.,.12,k)*smoothstep(1.,.96,k);float away=smoothstep(60.,500.,-p.z);
+          gl_PointSize=vA<.01?0.:clamp(uPx*z*mix(.32+.24*r,.8,vR)*(1.+.9*away)/-p.z,mix(3.,6.,vR),mix(12.,34.,vR));gl_Position=projectionMatrix*p;}`,
+        fragmentShader: `varying float vR,vA;void main(){if(vA<.01)discard;vec2 d=gl_PointCoord-.5;float s=smoothstep(.5,.15,length(d)),q=smoothstep(.09,.02,abs(d.x+d.y*.06))*smoothstep(.5,.3,abs(d.y));float core=smoothstep(.34,.2,length(d));gl_FragColor=vec4(mix(mix(vec3(.30,.42,.56),vec3(1.),core),vec3(.20,.50,.92),vR),vA*mix(max(core,s*.45),q*.95,vR));}` }));
       m.frustumCulled = false; m.renderOrder = 3; scene.add(m); flakes = [g, n]; }
+
+    /* ---------- Wolken: zeigen von weitem, wo es schneit oder regnet ---------- */
+    const clouds = (() => {
+      const p = [], q = []; for (let k = 0; p.length < (small ? 420 : 900) * 3 && k < 20000; k++) { const x = (Math.random() - 0.5) * WX, z = (Math.random() - 0.5) * WZ; if (inside(x, z) > 2) { p.push(x, 0, z); q.push(Math.random()); } }
+      const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(p, 3)); g.setAttribute('r', new T3.Float32BufferAttribute(q, 1));
+      const m = new T3.Points(g, new T3.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, uShow: { value: 0 } },
+        vertexShader: `attribute float r;uniform sampler2D uH;uniform float uPx,uEx,uTime,uShow;varying float vA,vR,vW;${FIELD}
+        void main(){vec2 u=position.xz/${WX_}+.5;vec2 f=weather(u);float gr=texture2D(uH,u).r;vW=smoothstep(-.15,.15,f.g-gr);vR=r;vA=uShow*smoothstep(.1,1.6,f.r)*(.5+.5*r);
+          vec4 p=modelViewMatrix*vec4(position.x+3.*sin(uTime*.05+r*50.),(4.9+1.2*r)*uEx,position.z,1.);gl_PointSize=vA<.01?0.:min(uPx*(26.+22.*r)/-p.z,220.);gl_Position=projectionMatrix*p;}`,
+        fragmentShader: `varying float vA,vR,vW;uniform vec3 uAmb,uSunC;void main(){if(vA<.01)discard;vec2 d=(gl_PointCoord-.5)*2.;float l=dot(d,d);if(l>1.)discard;float a=pow(1.-l,2.);float n=.8+.2*sin(d.x*5.+vR*40.)*sin(d.y*6.+vR*70.);
+          vec3 c=mix(vec3(1.),vec3(.62,.72,.84),vW)*(.86+.14*(-d.y));gl_FragColor=vec4(c*(.45+.55*clamp(uSunC.g+.25,0.,1.)),a*n*vA*.42);}` }));
+      m.frustumCulled = false; m.renderOrder = 4; scene.add(m); return m; })();
 
     /* ---------- Skifahrer: Deko, ab und zu auf den Hängen im Bild ---------- */
     const lamp = new T3.HemisphereLight(0xffffff, 0x8899aa, 1.1), key = new T3.DirectionalLight(0xffffff, 0.8); key.position.set(-3, 5, 4); scene.add(lamp, key);
@@ -183,7 +195,7 @@
     let depthMap = null;
     async function layer() { const g = gen; U.uHasD.value = 0; depthMap = null; if (!st.depth) return; try { const m = await bitmap(await blob(dir + 'depth.png?v=' + encodeURIComponent(st.made))); if (g !== gen) return; if (U.uD.value !== blank) U.uD.value.dispose(); depthMap = m; U.uD.value = texOf(m); U.uHasD.value = 1; } catch (e) { console.warn(e); } }
     let curves, tops, order;
-    const wire = () => { curves = resorts.map(r => new T3.CatmullRomCurve3(r.path.filter((_, i, a) => i % 6 === 0 || i === a.length - 1).map(([la, lo]) => { const [x, z] = toXZ(la, lo); return new T3.Vector3(x, 0, z); }))); tops = curves.map(c => c.getPointAt(0)); }; wire();
+    const wire = () => { const v = ([la, lo]) => { const [x, z] = toXZ(la, lo); return new T3.Vector3(x, 0, z); }; curves = resorts.map(r => r.path ? new T3.CatmullRomCurve3(r.path.map(v)) : null); tops = resorts.map(r => v(r.t)); }; wire();
     let sel = 0, flight = null, pick = null, playing = false;
     const TN = 160, crew = [[0xe3271f, 0xffc928], [0x1f7fd6, 0xffffff], [0xff7a1a, 0x222b36]].slice(0, small ? 2 : 3).map(([j, h], n) => {
       const g = new T3.BufferGeometry(), P = new Float32Array(TN * 6), q = []; for (let i = 0; i < TN - 1; i++) { const a = i * 2; q.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } g.setAttribute('position', new T3.BufferAttribute(P, 3)); g.setIndex(q); g.setDrawRange(0, 0);
@@ -195,8 +207,8 @@
       for (const k of crew) {
         if (!k.on) {
           k.wait -= dt; k.t.material.opacity = Math.max(0, k.t.material.opacity - dt * 0.25); if (k.wait > 0 || !near || calm) continue;
-          const l = tops.map((p, i) => i).filter(i => Math.hypot(tops[i].x - view.x, tops[i].z - view.z) < d * 0.6 && !crew.some(o => o.on && o.i === i)); if (!l.length) { k.wait = 2; continue; }
-          k.i = l[Math.random() * l.length | 0]; k.c = curves[k.i]; k.L = k.c.getLength() * (0.45 + Math.random() * 0.15); { const r = resorts[k.i], low = r.top - (r.top - r.base) * 0.6; for (let u = 0.15; u < 0.6; u += 0.02) { const p = k.c.getPointAt(u); if (groundKm(p.x, p.z) * 1000 < low) { k.L = Math.min(k.L, k.c.getLength() * u); break; } } } k.F = k.c.getLength(); k.s = 0; k.n = 0; k.on = true; k.size = clamp(d * 0.014, 0.1, 0.85); k.t.geometry.setDrawRange(0, 0); k.t.material.opacity = 0.55;
+          const l = tops.map((p, i) => i).filter(i => curves[i] && Math.hypot(tops[i].x - view.x, tops[i].z - view.z) < d * 0.6 && !crew.some(o => o.on && o.i === i)); if (!l.length) { k.wait = 2; continue; }
+          k.i = l[Math.random() * l.length | 0]; k.c = curves[k.i]; k.L = k.c.getLength() * (0.75 + Math.random() * 0.25); k.F = k.c.getLength(); k.s = 0; k.n = 0; k.on = true; k.size = clamp(d * 0.014, 0.1, 0.85); k.t.geometry.setDrawRange(0, 0); k.t.material.opacity = 0.55;
         }
         k.s += k.size * 1.2 * Math.min(1, 0.35 + (k.L - k.s) / k.size * 0.4) * dt; const z = k.size, at = s => { const u = clamp(s / k.F, 0, 1), p = k.c.getPointAt(u), q = k.c.getTangentAt(u), o = Math.sin(s / z) * z * 0.36 * clamp(Math.min(s, k.L - s) / z, 0, 1); p.x -= q.z * o; p.z += q.x * o; p.y = ground(p.x, p.z); return p; };
         const end = k.s >= k.L || d > 130, show = smooth(0, z * 1.2, Math.min(k.s, k.L - k.s)); if (end) { k.on = false; k.all.visible = false; k.wait = 5 + Math.random() * 9; continue; }
@@ -208,35 +220,38 @@
     /* ---------- Zeit und Licht ---------- */
     const TZone = { timeZone: 'Europe/Vienna' }, day = d => new Intl.DateTimeFormat('de-DE', { ...TZone, weekday: 'short', day: 'numeric', month: 'numeric' }).format(d), clock = d => new Intl.DateTimeFormat('de-DE', { ...TZone, hour: '2-digit', minute: '2-digit' }).format(d), dateAt = v => new Date(t0 + v * 36e5);
     function apply() { const h = Math.min(TT - 1, t | 0), a = frame(h), b = frame(h + 1); if (a.sT && b.sT) { shown = [a, b]; U.uSa.value = a.sT; U.uSb.value = b.sT; U.uWa.value = a.wT; U.uWb.value = b.wT; U.uMix.value = t - h; if (pick) showPick(); } }
+    let painted = 0;
     function setTime(v) {
       t = clamp(v, 0, TT); apply(); const d = dateAt(t), hr = +new Intl.DateTimeFormat('en-GB', { ...TZone, hour: '2-digit', hourCycle: 'h23' }).format(d) + d.getUTCMinutes() / 60;
       const doy = (d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5, dec = -0.409 * Math.cos((doy + 10) / 365.25 * 6.2832), la = (N + S) / 2 * Math.PI / 180, ha = ((d.getUTCHours() + d.getUTCMinutes() / 60) + (W + E) / 30 - 12) * Math.PI / 12, alt = Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha), az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(dec) * Math.cos(la));
       const sun = clamp((alt + 0.05) * 5, 0, 1); if (sun > 0.02) U.uSun.value.set(-Math.sin(az), 0.55 + alt, Math.cos(az)).normalize(); else U.uSun.value.set(-0.6, 0.8, -0.5).normalize();
       if (sun > 0.02) U.uSunC.value.setRGB(0.9, 0.78 + 0.1 * sun, 0.62 + 0.24 * sun).multiplyScalar(0.35 + 0.6 * sun); else U.uSunC.value.setRGB(0.26, 0.34, 0.5);
-      U.uAmb.value.setRGB(0.15 + 0.13 * sun, 0.20 + 0.14 * sun, 0.31 + 0.10 * sun); const sky = new T3.Color(0.10 + 0.55 * sun, 0.15 + 0.62 * sun, 0.24 + 0.62 * sun); R.setClearColor(sky); U.uSky.value.setRGB(sky.r ** 2.2, sky.g ** 2.2, sky.b ** 2.2); lamp.intensity = 0.55 + 0.6 * sun; $('slider').value = t; paint();
+      U.uAmb.value.setRGB(0.15 + 0.13 * sun, 0.20 + 0.14 * sun, 0.31 + 0.10 * sun); const sky = new T3.Color(0.10 + 0.55 * sun, 0.15 + 0.62 * sun, 0.24 + 0.62 * sun); R.setClearColor(sky); U.uSky.value.setRGB(sky.r ** 2.2, sky.g ** 2.2, sky.b ** 2.2); lamp.intensity = 0.55 + 0.6 * sun; $('slider').value = t; const n = performance.now(); if (!playing || n - painted > 200) { painted = n; paint(); }
     }
 
     /* ---------- Anzeige ---------- */
     const lerp = (c, v) => { const h = Math.min(TT - 1, v | 0); return mix(c[h], c[h + 1], v - h); };
-    const plus = v => { const s = cmText(v); return s === '0' ? '0' : '+' + s; }, lies = (r, e) => r.d?.[e].cm ?? null, about = v => v < 10 ? fmt(v) : fmt(Math.round(v / 5) * 5);
+    const plus = v => { const s = cmText(v); return s === '0' ? '0' : '+' + s; }, lies = (r, e) => r.d?.[e] ?? null, about = v => v < 10 ? fmt(v) : fmt(Math.round(v / 5) * 5);
     const kind = (p, f) => p < 0.05 ? 'trocken' : f > 0.8 ? 'Schneefall' : f < 0.2 ? 'Regen' : 'Schneeregen';
-    let rows, tags; const LAND = { AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', IT: 'Italien', FR: 'Frankreich', SI: 'Slowenien' };
-    function build() {
-      $('list').innerHTML = resorts.map((_, i) => `<button data-i="${i}"><span></span><b></b><i></i></button>`).join(''); $('tags').innerHTML = resorts.map((_, i) => `<button data-i="${i}" tabindex="-1"><span></span> <b></b></button>`).join('');
-      rows = [...$('list').children]; tags = [...$('tags').children]; const az = resorts.map((r, i) => i).sort((a, b) => resorts[a].name.localeCompare(resorts[b].name, 'de')); $('spot').replaceChildren(...az.map(i => new Option(resorts[i].name, i)));
-      resorts.forEach((r, i) => { rows[i].children[0].textContent = tags[i].children[0].textContent = r.name; });
+    let rows, tags; const LAND = { AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', IT: 'Italien', FR: 'Frankreich', SI: 'Slowenien', LI: 'Liechtenstein' };
+    const plain = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').toLowerCase(), slug = r => plain(r.short || r.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    let slugs, words;
+    function build() { // resorts sind nach Pistenkilometern sortiert
+      $('list').innerHTML = resorts.map((_, i) => `<button data-i="${i}"><span><em></em><small></small></span><b></b><i></i></button>`).join(''); $('tags').innerHTML = resorts.map((_, i) => `<button data-i="${i}" tabindex="-1"><span></span> <b></b></button>`).join('');
+      rows = [...$('list').children]; tags = [...$('tags').children]; const seen = {}; slugs = resorts.map(r => { const a = slug(r); seen[a] = (seen[a] || 0) + 1; return seen[a] > 1 ? a + '-' + seen[a] : a; }); words = resorts.map(r => plain([r.name, r.find || '', ...[].concat(r.land || []).map(x => LAND[x] || '')].join(' ')));
+      resorts.forEach((r, i) => { const [n, k] = rows[i].children[0].children; n.textContent = r.name; k.textContent = `${fmt(r.km)} km Piste, ${[].concat(r.land || []).map(x => LAND[x] || x).join(', ')}`; tags[i].children[0].textContent = r.short || r.name; });
     }
     // Aus der Ferne die Schneehöhe, beim Näherkommen auch der Neuschnee
     let close = false; const shownVal = [];
     function tagText(i, total, fresh) { if (total !== undefined) shownVal[i] = [total, fresh]; const [a, b] = shownVal[i], m = U.uMode.value === 1; tags[i].children[1].textContent = m ? plus(b) + ' cm' : a == null ? (close ? plus(b) + ' cm neu' : '') : about(a) + ' cm' + (close ? `, ${plus(b)} neu` : ''); tags[i]._w = 0; }
     function paint() {
-      const h = Math.min(TT - 1, t | 0), d = dateAt(t); $('when').innerHTML = day(d) + '<br>' + clock(d) + ' Uhr'; const v = resorts.map(r => lerp(r.s[0].c, t)), deep = U.uMode.value !== 1, total = resorts.map((r, i) => lies(r, 0) == null ? null : lies(r, 0) + v[i]), rank = deep ? total.map(x => x ?? -1) : v;
-      order = v.map((_, i) => i).sort((a, b) => rank[b] - rank[a] || a - b); const f = $('find').value.trim().toLowerCase();
-      order.forEach((i, k) => { rows[i].style.order = k; rows[i].hidden = !!f && !(resorts[i].name + ' ' + LAND[resorts[i].land]).toLowerCase().includes(f); });
+      const h = Math.min(TT - 1, t | 0), d = dateAt(t); $('when').innerHTML = day(d) + '<br>' + clock(d) + ' Uhr'; const v = resorts.map(r => lerp(r.s[0].c, t)), total = resorts.map((r, i) => lies(r, 0) == null ? null : lies(r, 0) + v[i]), by = $('sort').value;
+      const rank = by === 'hoehe' ? total.map(x => x ?? -1) : by === 'neu' ? v : null; order = v.map((_, i) => i); if (rank) order.sort((a, b) => rank[b] - rank[a] || a - b); else if (by === 'name') order.sort((a, b) => resorts[a].name.localeCompare(resorts[b].name, 'de'));
+      const f = plain($('find').value.trim()).split(/\s+/).filter(Boolean); let hits = 0; order.forEach((i, k) => { rows[i].style.order = k; const no = f.some(w => !words[i].includes(w)); rows[i].hidden = no; if (!no) hits++; }); $('none').hidden = !!hits;
       resorts.forEach((r, i) => { rows[i].children[1].textContent = total[i] == null ? '–' : about(total[i]); rows[i].children[2].textContent = plus(v[i]); tagText(i, total[i], v[i]); rows[i].setAttribute('aria-pressed', i === sel); tags[i].classList.toggle('on', i === sel); });
-      const r = resorts[sel]; $('name').textContent = r.name; $('spot').value = sel;
-      [['T', r.s[0], r.top], ['B', r.s[1], r.base]].forEach(([k, s, z]) => { const q = lies(r, k === 'T' ? 0 : 1); $('cm' + k).textContent = q == null ? '–' : about(q + lerp(s.c, t)); $('d' + k).textContent = plus(lerp(s.c, t)) + ' cm Neuschnee'; $('z' + k).textContent = fmt(z) + ' m'; $('w' + k).textContent = fmt(s.t[h]) + ' °C, ' + kind(s.p[h], s.f[h]); });
-      const nr = r.d?.[0].near; $('near').textContent = nr ? `Gemessen: ${nr.name}, ${fmt(nr.alt)} m, ${nr.km} km entfernt: ${fmt(nr.hs)} cm` + (Date.now() - Date.parse(nr.time) > 864e5 ? ` am ${day(new Date(nr.time))}` : '') : 'Keine Messstation in der Nähe';
+      const r = resorts[sel]; $('name').textContent = r.name;
+      [['T', r.s[0], r.t[2]], ['B', r.s[1], r.b[2]]].forEach(([k, s, z]) => { const q = lies(r, k === 'T' ? 0 : 1); $('cm' + k).textContent = q == null ? '–' : about(q + lerp(s.c, t)); $('d' + k).textContent = plus(lerp(s.c, t)) + ' cm Neuschnee'; $('z' + k).textContent = fmt(z) + ' m'; $('w' + k).textContent = fmt(s.t[h]) + ' °C, ' + kind(s.p[h], s.f[h]); });
+      const nr = r.near; $('near').textContent = nr ? `Gemessen: ${nr.name}, ${fmt(nr.alt)} m, ${nr.km} km entfernt: ${fmt(nr.hs)} cm` + (Date.now() - Date.parse(nr.time) > 864e5 ? ` am ${day(new Date(nr.time))}` : '') : 'Keine Messstation in der Nähe';
       $('sum').textContent = `Neuschnee bis ${day(dateAt(TT))}, ${clock(dateAt(TT))}: oben ${plus(r.s[0].c[TT])} cm, unten ${plus(r.s[1].c[TT])} cm`;
     }
     function bars() {
@@ -247,10 +262,10 @@
     const start = () => { flight = null; Object.assign(goal, view); };
     function go(to, T) { limit(to); const f = { ...view }; to.a = f.a + Math.atan2(Math.sin(to.a - f.a), Math.cos(to.a - f.a)); const way = Math.hypot(to.x - f.x, to.z - f.z); flight = { f, to, k: 0, T: calm ? 0.01 : T || clamp(0.9 + way / 160 + Math.abs(Math.log(to.d / f.d)) * 0.35, 0.8, 2.8), hop: Math.max(0, way * 0.9 - Math.max(f.d, to.d)) }; }
     const home = () => go(homeView());
-    function fly(i) { const p = curves[i].getPointAt(0.35); go({ x: p.x, y: groundKm(p.x, p.z) * NEAR, z: p.z, d: innerWidth < 861 ? 27 : 21, a: Math.abs(view.a) < 0.02 ? -0.35 : view.a, p: 1.12 }); }
-    function choose(i, move) { sel = i; pick = null; $('tip').hidden = true; paint(); bars(); if (move) fly(i); }
+    function fly(i) { const p = tops[i].clone(), b = resorts[i].b, [bx, bz] = toXZ(b[0], b[1]), q = Math.min(0.3, 4 / (Math.hypot(bx - p.x, bz - p.z) || 1)); p.x = mix(p.x, bx, q); p.z = mix(p.z, bz, q); go({ x: p.x, y: groundKm(p.x, p.z) * NEAR, z: p.z, d: innerWidth < 861 ? 27 : 21, a: Math.abs(view.a) < 0.02 ? -0.35 : view.a, p: 1.12 }); }
+    function choose(i, move) { sel = i; try { history.replaceState(null, '', '#' + slugs[i]); } catch (e) { /* Adresse bleibt */ } pick = null; $('tip').hidden = true; paint(); bars(); if (move) fly(i); }
     const setPlay = () => { $('play').setAttribute('aria-label', playing ? 'Anhalten' : 'Abspielen'); $('play').classList.toggle('on', playing); };
-    $('list').onclick = e => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i, true); }; $('spot').onchange = e => choose(+e.target.value, true); $('find').oninput = paint;
+    $('list').onclick = e => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i, true); }; $('find').oninput = $('sort').onchange = paint;
     $('slider').oninput = e => { playing = false; setPlay(); setTime(+e.target.value); }; $('play').onclick = () => { playing = !playing; if (playing && t >= TT - 0.05) setTime(0); setPlay(); };
     $('home').onclick = home; $('plus').onclick = () => zoom(0.5); $('minus').onclick = () => zoom(2); $('north').onclick = () => go({ ...view, a: 0, p: view.d > 200 ? 0.76 : 1.05 }, 0.7);
     const looks = () => { if (!st.depth && U.uMode.value === 2) { U.uMode.value = 1; $('look1').checked = true; } const m = U.uMode.value; $('look2').closest('label').hidden = !st.depth; $('scale').hidden = m < 0.5; $('scalet').textContent = m > 1.5 ? 'Schneehöhe in cm' : 'Neuschnee in cm'; $('ticks').innerHTML = (m > 1.5 ? [10, 40, 80, 150, 250] : [1, 5, 15, 40, 90]).map(x => `<span>${x}</span>`).join(''); };
@@ -334,7 +349,7 @@
     function labels() {
       const used = [], free = (a, w, h) => a && a[0] > w && a[0] < vw - w && a[1] > h && !used.some(u => Math.abs(u[0] - a[0]) < u[2] + w && Math.abs(u[1] - a[1]) < h) ? (used.push([...a, w]), a) : null, off = 0.3 * view.d / 60, mess = $('m0').checked;
       const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; put(tags[i], free(project(p.x, ground(p.x, p.z) + off, p.z), tags[i]._w, 32)); };
-      one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); for (const i of order) if (i !== sel) one(i);
+      const many = Math.min(resorts.length, Math.round(24 * Math.max(1, 850 / view.d) ** 1.5)); one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); for (let i = 0; i < resorts.length; i++) if (i !== sel) { if (i < many) one(i); else put(tags[i], null); }
       put($('tip'), pick ? project(pick.x, ground(pick.x, pick.z3), pick.z3) : null);
     }
     // Zu langsam? Dann erst weniger scharf, dann weniger Flocken. Ausreißer und Hintergrund zählen nicht.
@@ -345,21 +360,22 @@
     function tick(now, step) {
       if (!step) ease(now - last);
       const dt = step ?? clamp((now - last) / 1000, 0, 0.06); last = now; size(); if (!calm || playing) U.uTime.value += dt;
-      if (playing) { const h = Math.min(TT - 1, t | 0), nx = frame(Math.min(TT, h + 2)); frame(Math.min(TT, h + 3)); if (frame(h).s && frame(h + 1).s && (nx.s || t - h < 0.8)) { const v = t + dt * 2; setTime(v); if (v >= TT) { playing = false; setPlay(); } } }
+      if (playing) { const h = Math.min(TT - 1, t | 0), nx = frame(Math.min(TT, h + 2)); frame(Math.min(TT, h + 3)); if (frame(h).s && frame(h + 1).s && (nx.s || t - h < 0.8)) { const v = t + dt * 2; setTime(v); if (v >= TT) { playing = false; setPlay(); paint(); } } }
       if (flight) { const f = flight, m = f.to; f.k = Math.min(1, f.k + dt / f.T); const e = f.k * f.k * (3 - 2 * f.k); view.x = mix(f.f.x, m.x, e); view.y = mix(f.f.y, m.y, e); view.z = mix(f.f.z, m.z, e); view.a = mix(f.f.a, m.a, e); view.p = mix(f.f.p, m.p, e); view.d = Math.exp(mix(Math.log(f.f.d), Math.log(m.d), e)) + f.hop * Math.sin(Math.PI * e) ** 2; Object.assign(goal, f.k < 1 ? view : m); if (f.k >= 1) { Object.assign(view, m); flight = null; } }
       else { if (slide) { goal.x += slide.x * dt; goal.z += slide.z * dt; const q = Math.exp(-dt * 5); slide.x *= q; slide.z *= q; limit(goal); if (Math.hypot(slide.x, slide.z) < goal.d * 0.01) slide = null; }
         if (!ptr.size) goal.y += (ground(goal.x, goal.z) - goal.y) * (1 - Math.exp(-dt * 2.5)); const q = calm ? 1 : 1 - Math.exp(-dt * 14); for (const k in view) view[k] = mix(view[k], goal[k], q); }
       const cl = view.d < (close ? 170 : 150); if (cl !== close) { close = cl; tags.forEach((_, i) => tagText(i)); } U.uEx.value = mix(NEAR, FAR, smooth(60, 700, view.d)); aim(view); if (hold && !flight) { if (now > hold.t) hold = null; else { const q = onPlane(hold.sx, hold.sy, hold.km * U.uEx.value); if (q) { const x = clamp(hold.x - q.x, -view.d * 0.1, view.d * 0.1), z = clamp(hold.z - q.z, -view.d * 0.1, view.d * 0.1); view.x += x; view.z += z; goal.x += x; goal.z += z; limit(goal); limit(view); aim(view); } } } // Punkt unter dem Mauszeiger festhalten
-      const g = ground(cam.position.x, cam.position.z) + 0.35; if (cam.position.y < g) { cam.position.y = g; cam.lookAt(view.x, view.y, view.z); } skiers(dt); const nd = Math.round(-view.a * 180 / Math.PI); if (needle !== nd) $('north').firstElementChild.style.transform = `rotate(${needle = nd}deg)`;
+      const g = ground(cam.position.x, cam.position.z) + 0.35; if (cam.position.y < g) { cam.position.y = g; cam.lookAt(view.x, view.y, view.z); } skiers(dt); clouds.material.uniforms.uShow.value = smooth(110, 330, view.d); clouds.visible = view.d > 110; const nd = Math.round(-view.a * 180 / Math.PI); if (needle !== nd) $('north').firstElementChild.style.transform = `rotate(${needle = nd}deg)`;
       const d = view.d, L = clamp(2 ** Math.ceil(Math.log2(d * 1.25 / 75)), 0.5, 32) * 75; U.uL.value = Math.min(L, WX * 1.05); U.uC.value.set(view.x, view.z);
       cam.near = clamp(d * 0.01, 0.05, 4); cam.far = Math.max(WX * 6, 400); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       if (now - lodAt > 250) { lodAt = now; lod(); } R.render(scene, cam); labels();
     }
-    const nowT = (Date.now() - t0) / 36e5, stale = nowT > TT; $('slider').max = TT; build(); const best = resorts.map(r => (r.d?.[0].cm ?? 0) + r.s[0].c[TT] * 4); sel = best.indexOf(Math.max(...best)); Object.assign(goal, homeView()); limit(goal); Object.assign(view, goal);
+    const nowT = (Date.now() - t0) / 36e5, stale = nowT > TT; $('slider').max = TT; build(); const linked = () => { try { return slugs.indexOf(decodeURIComponent(location.hash.slice(1))); } catch (e) { return -1; } }; sel = Math.max(0, linked()); Object.assign(goal, homeView()); limit(goal); Object.assign(view, goal);
     function fill() { const run = new Date(st.run); $('stamp').textContent = `Modelllauf ${day(run)}, ${clock(run)}` + (Date.now() > t0 + TT * 36e5 ? ' (abgelaufen)' : '') + (st.now ? `, Kurzfrist ${clock(new Date(st.now))}` : ''); $('from').textContent = `Schneehöhe geschätzt aus Messungen, Neuschnee ab ${day(dateAt(0))}, ${clock(dateAt(0))}`; } fill();
     if (st.dcheck) $('dcheck').textContent = `In den Bergen liegt die geschätzte Schneehöhe an ${fmt(st.dcheck.n)} ausgelassenen Stationen im Mittel ${st.dcheck.mae} cm daneben.`;
     if (st.check) $('check').textContent = `Temperatur: ${st.check.n} Messstationen zum Start dieses Laufs, mittlere Abweichung ${fmt(st.check.mae, 1)} °C. ` + (st.check.used ? `Mit Messwerten korrigiert sind es an ausgelassenen Stationen noch ${fmt(st.check.cv, 1)} °C. Die Korrektur klingt über etwa einen Tag ab.` : 'Eine Korrektur mit Messwerten hätte nichts verbessert und wurde nicht angewendet.');
-    setTime(stale ? 0 : clamp(nowT, 0, TT)); bars(); setPlay(); setTimeout(used, 12000); $('load').hidden = true;
+    setTime(stale ? 0 : clamp(nowT, 0, TT)); bars(); setPlay(); setTimeout(used, 12000); if (linked() >= 0) fly(sel); addEventListener('hashchange', () => { const i = linked(); if (i >= 0 && i !== sel) choose(i, true); });
+    $('share').onclick = async () => { const u = location.href.split('#')[0].split('?')[0] + '#' + slugs[sel], tell = x => { $('share').textContent = x; setTimeout(() => { $('share').textContent = 'Link teilen'; }, 2500); }; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: resorts[sel].name + ': Schneehöhe', url: u }); else { await navigator.clipboard.writeText(u); tell('Link kopiert'); } } catch (e) { if (e.name !== 'AbortError') tell('Kopieren nicht möglich'); } }; $('load').hidden = true;
     window.__t = { inside, toXZ, tick, setTime, choose, values, lod, home, fly, cam, view, goal, crew, hit, project, U, tiles, frames, shown: () => shown, resorts: () => resorts, stop: () => R.setAnimationLoop(null), busy: () => loading + [...frames.values()].filter(f => f.busy).length };
     R.setAnimationLoop(n => tick(n));
   } catch (e) { console.error(e); $('load').hidden = false; say('Die Karte konnte nicht geladen werden: ' + e.message); }
