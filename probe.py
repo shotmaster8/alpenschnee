@@ -7,41 +7,31 @@ def t(name,f):
     print('\n#####',name)
     try: f()
     except Exception as e: print('FEHLER',repr(e)[:300])
-def gj(x):
-    def f():
-        d=json.loads(get(x));F=d['features'];print(len(F),[k for k in d if k!='features']);print(json.dumps(F[len(F)//2],ensure_ascii=False)[:1500])
-        k=[p for p in F if any(a in p['properties'] for a in('HS','Schneehöhe'))];print('mit HS',len(k))
-    return f
-t('Tirol OGD',gj('https://wiski.tirol.gv.at/lawine/produkte/ogd.geojson'))
-t('avalanche.report',gj('https://static.avalanche.report/weather_stations/stations.geojson'))
-def bz():
-    for b in('https://daten.buergernetz.bz.it/services/meteo/v1','http://daten.buergernetz.bz.it/services/meteo/v1'):
-        try:
-            s=json.loads(get(b+'/sensors'));print(b,type(s),len(s),s[0] if isinstance(s,list) else str(s)[:300]);h=[x for x in s if x.get('TYPE')=='HS'];print('HS',len(h),h[:3])
-            print(str(json.loads(get(b+'/stations')))[:700]);return
-        except Exception as e: print(b,repr(e)[:200])
-t('Südtirol',bz)
+
+import csv,io,collections
 def fr():
-    d=json.loads(get('https://www.data.gouv.fr/api/1/datasets/donnees-de-modele-de-simulation-nivologique/'));print(d.get('license'),(d.get('description') or '')[:1500])
-    for r in d['resources'][:40]: print(r['title'],r['format'],r.get('filesize'),r['last_modified'],r['url'])
-    rs=[r for r in d['resources'] if 'csv' in r['url']]
-    rs.sort(key=lambda r:r['last_modified']);x=get(rs[-1]['url']).decode('utf8','replace').splitlines();print(len(x));print('\n'.join(x[:6]));print('\n'.join(x[-6:]))
-t('Frankreich Modell',fr)
-def frd():
-    d=json.loads(get('https://www.data.gouv.fr/api/1/datasets/donnees-climatologiques-de-base-quotidiennes/'))
-    for r in d['resources']:
-        if re.search(r'(_|dep.*)73\b|_73_|champs',r['title']+r['url']): print(r['title'],r.get('filesize'),r['last_modified'],r['url'])
-t('Frankreich Stationen',frd)
-def lo():
-    s=json.loads(get("https://www.dati.lombardia.it/resource/nf78-nj6b.json?tipologia=Altezza%20Neve&$limit=500"));print(len(s),s[:2]);i=s[0]['idsensore']
-    print(get("https://www.dati.lombardia.it/resource/647i-nhxk.json?$order=data%20DESC&$limit=3").decode()[:600])
-    ids=','.join("'%s'"%x['idsensore'] for x in s[:60]);print(get("https://www.dati.lombardia.it/resource/647i-nhxk.json?$where=idsensore%20in("+ids.replace("'","%27")+")&$order=data%20DESC&$limit=8").decode()[:900])
-t('Lombardei',lo)
+    B='https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/'
+    print(get(B+'Q_descriptif_champs_autres-parametres.csv').decode('utf8','replace')[:4200])
+    for d in ('73','74','05','38','04','06'):
+        x=get(B+f'Q_{d}_latest-2025-2026_autres-parametres.csv.gz').decode('utf8','replace');r=list(csv.DictReader(io.StringIO(x),delimiter=';'))
+        if d=='73': print(list(r[0]))
+        last=max(q['AAAAMMJJ'] for q in r);k=[c for c in r[0] if 'NEIG' in c and not c.startswith('Q')]
+        for c in k:
+            z=[q for q in r if q[c].strip()];m=max([q['AAAAMMJJ'] for q in z] or ['-']);n=[q for q in z if q['AAAAMMJJ']>='20261224'];print(d,last,c,'letzter',m,'Stationen seit 24.12.:',len({q['NUM_POSTE'] for q in n}),[(q['NOM_USUEL'],q['ALTI'],q['AAAAMMJJ'],q[c]) for q in n if q['AAAAMMJJ']==m][:6])
+t('Frankreich',fr)
 def pi():
-    for x in('https://utility.arpa.piemonte.it/meteoidro/','https://utility.arpa.piemonte.it/meteoidro/stazione_meteorologica/?format=json','https://utility.arpa.piemonte.it/meteoidro/sensore_meteo/?format=json&id_parametro=HS'):
-        try: print(x,get(x).decode()[:900])
-        except Exception as e: print(x,repr(e)[:150])
+    d=json.loads(get('https://utility.arpa.piemonte.it/meteoidro/stazione_meteorologica/?format=json'))['results']
+    print({k:v for k,v in d[0].items() if k!='sensori_meteo'});print(collections.Counter(s['id_parametro'] for q in d for s in q['sensori_meteo'] if not s['data_fine']))
+    for x in ('dati_giornalieri_meteo_latest_date/?format=json','dati_giornalieri_meteo/?format=json&data=2026-12-26','dati_giornalieri_meteo/?format=json&data_min=2026-12-25&data_max=2026-12-26'):
+        try: print(x,get('https://utility.arpa.piemonte.it/meteoidro/'+x).decode()[:1200])
+        except Exception as e: print(x,repr(e)[:200])
 t('Piemont',pi)
+def ar():
+    F=json.loads(get('https://static.avalanche.report/weather_stations/stations.geojson'))['features'];h=[f for f in F if f['properties'].get('HS') is not None];print(len(h),collections.Counter(f['properties'].get('operator') for f in h),collections.Counter((f['properties'].get('LWD-Region') or '')[:5] for f in h));print(sorted((f['properties']['date'][:13],) for f in h)[:3]);print([(f['properties']['name'],f['geometry']['coordinates'],f['properties']['HS'],f['properties'].get('HSD24')) for f in h[::9]])
+t('avalanche.report',ar)
 def si():
-    x=get('https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl/observationAms_si_latest.xml').decode();print(len(x));m=re.search(r'<metData>.*?</metData>',x,re.S);print(m.group(0)[:2500]);print('snow',re.findall(r'<(snow\w*)>([^<]+)<',x)[:20])
+    x=get('https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl/observationAms_si_latest.xml').decode()
+    for m in re.findall(r'<metData>.*?</metData>',x,re.S):
+        g=lambda k:(re.search(f'<{k}>([^<]*)<',m) or [0,None])[1]
+        if g('snow') is not None: print(g('domain_title'),g('domain_lat'),g('domain_lon'),g('domain_altitude'),g('snow'),g('t'),g('valid_UTC'))
 t('Slowenien',si)
