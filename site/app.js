@@ -55,7 +55,7 @@
     let lanes = false, places = [];
     // Rechnet Geländestücke und Straßen im Hintergrund, damit das Bild beim Zoomen nicht stockt. Läuft als Worker; ohne Worker im Hauptfaden.
     function helper() {
-      const clamp = (v, a, b) => Math.min(b, Math.max(a, v)); let lanes = [], cv = null; // [Klasse, x0, z0, x1, z1] in km
+      const clamp = (v, a, b) => Math.min(b, Math.max(a, v)); let lanes = []; const cvs = {}; // [Klasse, x0, z0, x1, z1] in km
       function road(x0, z0, sx, sz, w, reach, all) { // R: Autobahn, A: Bundesstraße; 255 = auf der Straße, 0 = weiter weg als reach km
         const h = Math.max(1, Math.round(w * sz / sx)), a = new Uint8Array(w * h * 4), px = w / sx, pz = h / sz;
         for (const [c, ax, az, bx, bz] of lanes) {
@@ -66,15 +66,17 @@
         return { a, w, h };
       }
       const bitmap = b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      async function dots(k, b) { // Bildpunkte im Speicher statt als Bild: das Hochladen muss dann nicht auf die Grafikkarte warten
+        const m = await bitmap(b), w = m.width, h = m.height, c = cvs[k] ||= (typeof document === 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })).getContext('2d', { willReadFrequently: true });
+        if (c.canvas.width !== w || c.canvas.height !== h) { c.canvas.width = w; c.canvas.height = h; } c.drawImage(m, 0, 0); m.close(); return { p: c.getImageData(0, 0, w, h).data, w, h };
+      }
       async function tile({ t, n, x0, z0, sx, sz, skirt, w: rw, reach }) {
-        const [m, s] = await Promise.all([bitmap(t), bitmap(n)]), w = m.width, h = m.height, sh = s.height / 2, half = Promise.all([0, sh].map(y => createImageBitmap(s, 0, y, s.width, sh)));
-        if (!cv) cv = (typeof document === 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })).getContext('2d', { willReadFrequently: true });
-        if (cv.canvas.width !== w || cv.canvas.height !== h) { cv.canvas.width = w; cv.canvas.height = h; }
-        cv.drawImage(m, 0, 0); m.close(); const p = cv.getImageData(0, 0, w, h).data, G = new Float32Array(w * h), rim = 2 * (w + h) - 4, P = new Float32Array((w * h + rim) * 3);
+        const [{ p, w, h }, { p: s, w: sw, h: s2 }] = await Promise.all([dots('t', t), dots('n', n)]), sh = s2 / 2, gray = o => { const a = new Uint8Array(sw * sh); for (let i = 0, k = o * 4; i < a.length; i++, k += 4) a[i] = s[k]; return a; };
+        const G = new Float32Array(w * h), rim = 2 * (w + h) - 4, P = new Float32Array((w * h + rim) * 3);
         for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { const u = p[o * 4], l = p[o * 4 + 1]; G[o] = (u * 256 + (u & 1 ? 255 - l : l) - 100) / 1000; P[o * 3] = x0 + i / (w - 1) * sx; P[o * 3 + 1] = G[o]; P[o * 3 + 2] = z0 + j / (h - 1) * sz; }
         let k = w * h * 3; const put = a => { P[k++] = P[a * 3]; P[k++] = G[a] - skirt; P[k++] = P[a * 3 + 2]; };
         for (let i = 0; i < w; i++) put(i); for (let j = 1; j < h; j++) put(j * w + w - 1); for (let i = w - 2; i >= 0; i--) put((h - 1) * w + i); for (let j = h - 2; j > 0; j--) put(j * w);
-        const [nx, nz] = await half; s.close(); return { G, P, w, h, nx, nz, road: lanes.length ? road(x0, z0, sx, sz, rw, reach, true) : null };
+        return { G, P, w, h, sw, sh, nx: gray(0), nz: gray(sw * sh), road: lanes.length ? road(x0, z0, sx, sz, rw, reach, true) : null };
       }
       return { lanes: l => { lanes = l; return 1; }, road: j => road(j.x0, j.z0, j.sx, j.sz, j.w, j.reach, j.all), tile };
     }
@@ -83,7 +85,7 @@
       const lost = () => { ws.forEach(o => o.w.terminate()); ws = []; const l = [...wait.values()]; wait.clear(); for (const o of l) run(o.k, o.d).then(o.ok, o.no); };
       try {
         if (typeof OffscreenCanvas === 'undefined') throw 0; new OffscreenCanvas(1, 1).getContext('2d').getImageData(0, 0, 1, 1);
-        const u = URL.createObjectURL(new Blob([`const H=(${helper})();onmessage=async({data:{id,k,d}})=>{try{const r=await H[k](d),b=[];if(r.G)b.push(r.G.buffer,r.P.buffer,r.nx,r.nz);const q=r.road||r;if(q.a)b.push(q.a.buffer);postMessage({id,r},b)}catch(e){postMessage({id,e:String(e)})}}`], { type: 'text/javascript' }));
+        const u = URL.createObjectURL(new Blob([`const H=(${helper})();onmessage=async({data:{id,k,d}})=>{try{const r=await H[k](d),b=[];if(r.G)b.push(r.G.buffer,r.P.buffer,r.nx.buffer,r.nz.buffer);const q=r.road||r;if(q.a)b.push(q.a.buffer);postMessage({id,r},b)}catch(e){postMessage({id,e:String(e)})}}`], { type: 'text/javascript' }));
         ws = [0, 1].map(() => { const o = { w: new Worker(u), n: 0 }; o.w.onerror = lost; o.w.onmessage = ({ data: { id, r, e } }) => { const j = wait.get(id); if (!j) return; wait.delete(id); o.n--; e ? run(j.k, j.d).then(j.ok, j.no) : j.ok(r); }; return o; });
       } catch (e) { ws = []; }
       const one = (o, k, d) => new Promise((ok, no) => { wait.set(++id, { k, d, ok, no }); o.n++; o.w.postMessage({ id, k, d }); });
@@ -153,7 +155,7 @@
         vec2 f=weather(vU);float w=fwidth(vE)*.75+2.,on=smoothstep(.06,.2,f.r)*(1.-smoothstep(120.,260.,vD));
         col=mix(col,vec3(.93,.20,.16),on*.8*(1.-smoothstep(w*.6,w*1.4,abs(vE-f.g*1000.))));
         col=mix(col,uSky,smoothstep(1.6,6.,vD/${WX.toFixed(1)})*.6);gl_FragColor=vec4(pow(col,vec3(.4545)),1.);}` });
-    const grayTex = m => { const x = new T3.Texture(m); Object.assign(x, { format: T3.RedFormat, flipY: false, premultiplyAlpha: false, unpackAlignment: 1, magFilter: T3.LinearFilter, minFilter: T3.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true }); x.onUpdate = () => { m.close?.(); x.onUpdate = null; }; return x; };
+    const grayTex = (m, x = new T3.Texture(m)) => { Object.assign(x, { format: T3.RedFormat, flipY: false, premultiplyAlpha: false, unpackAlignment: 1, magFilter: T3.LinearFilter, minFilter: T3.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true }); x.onUpdate = () => { m?.close?.(); x.onUpdate = null; }; return x; };
     // Netz mit Schürze; x0,z0,sx,sz in km
     function mesh(src, bumps, gx, gz, x0, z0, sx, sz, skirt, over_) {
       const { H, w, h } = src, G = new Float32Array(gx * gz), rim = 2 * (gx + gz) - 4, nv = gx * gz + rim, P = new Float32Array(nv * 3), Q = new Float32Array(nv * 2), M = new Float32Array(nv * 2), I = [];
@@ -166,7 +168,7 @@
       ring.forEach((a, k) => put(gx * gz + k, Q[a * 2], Q[a * 2 + 1], skirt < 0 ? -0.5 : G[a] - skirt));
       if (!over_) ring.forEach((a, k) => { const n = (k + 1) % ring.length, c = gx * gz + k, d = gx * gz + n; I.push(a, ring[n], c, c, ring[n], d); });
       const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(P, 3)); g.setAttribute('uv', new T3.BufferAttribute(Q, 2)); g.setAttribute('sk', new T3.BufferAttribute(new Float32Array(nv).fill(1, gx * gz), 1)); g.setIndex(new T3.BufferAttribute(new Uint32Array(I), 1));
-      const m = new T3.Mesh(g, terrainMat(bumps.map(grayTex))); m.material.uniforms.uOver.value = over_ ? 1 : 0;
+      const m = new T3.Mesh(g, terrainMat(bumps.map(m => grayTex(m)))); m.material.uniforms.uOver.value = over_ ? 1 : 0;
       g.boundingSphere = new T3.Sphere(new T3.Vector3(x0 + sx / 2, 4, z0 + sz / 2), Math.hypot(sx, sz) / 2 + 20);
       return { m, G, gx, gz, x0, z0, sx, sz };
     }
@@ -198,9 +200,9 @@
       return q.p = fetchTile(q).then(([t, n]) => team.ask('tile', { t, n, x0: q.x, z0: q.z, sx: TX, sz: TZ, skirt: 1.2, w: RW, reach: REACH })).then(o => ready.push([q, o])).catch(e => { q.bad = (q.bad || 0) + 1; q.p = null; loading--; console.warn(e); });
     }
     function install() {
-      const l = ready.shift(); if (!l) return; const [q, o] = l; q.p = null; loading--; if (!q.want) { o.nx.close(); o.nz.close(); return; }
+      const l = ready.shift(); if (!l) return; const [q, o] = l; q.p = null; loading--; if (!q.want) return;
       const N_ = net(o.w, o.h), g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(o.P, 3)); g.setAttribute('uv', N_.uv); g.setAttribute('sk', N_.sk); g.setIndex(N_.ix); g.boundingSphere = new T3.Sphere(new T3.Vector3(q.x + TX / 2, 4, q.z + TZ / 2), Math.hypot(TX, TZ) / 2 + 20);
-      const m = new T3.Mesh(g, terrainMat([o.nx, o.nz].map(grayTex))), u = m.material.uniforms; if (o.road) { u.uR.value = roadMap(o.road); u.uRk.value = REACH; }
+      const m = new T3.Mesh(g, terrainMat([o.nx, o.nz].map(a => grayTex(null, new T3.DataTexture(a, o.sw, o.sh))))), u = m.material.uniforms; if (o.road) { u.uR.value = roadMap(o.road); u.uRk.value = REACH; }
       q.g = { m, G: o.G, gx: o.w, gz: o.h, x0: q.x, z0: q.z, sx: TX, sz: TZ }; scene.add(m); mask[q.id * 4] = 255; mT.needsUpdate = true; if (!o.road) pave(q); lodAt = 0;
     }
     function freeTile(q) { const g = q.g, u = g.m.material.uniforms; g.gone = true; scene.remove(g.m); for (const k of ['uv', 'sk']) g.m.geometry.deleteAttribute(k); g.m.geometry.setIndex(null); g.m.geometry.dispose(); u.uNx.value.dispose(); u.uNz.value.dispose(); if (u.uRk.value) u.uR.value.dispose(); g.m.material.dispose(); q.g = null; mask[q.id * 4] = 0; mT.needsUpdate = true; }
