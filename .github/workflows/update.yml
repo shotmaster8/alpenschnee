@@ -1,0 +1,107 @@
+name: Prognose aktualisieren
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"      # halbstündlich, abseits der vollen Stunde
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write                # Messwert-Archiv im Zweig live
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+env:
+  FORCE_COLOR: 1
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -q -r requirements.txt
+      - name: Tests (nur bei geändertem Code)
+        if: github.event_name != 'schedule'
+        run: pip install -q pytest "pandas<3" swe2hs && python -m pytest -q
+
+      - name: Gelände aus dem Zwischenspeicher
+        id: terrain
+        uses: actions/cache/restore@v6
+        with:
+          path: terrain
+          key: terrain-${{ hashFiles('config.json', 'pipeline/terrain.py', 'pipeline/resorts.json', 'pipeline/common.py') }}
+      - name: Gelände bauen (nur beim ersten Mal)
+        if: steps.terrain.outputs.cache-hit != 'true'
+        env: { GDAL_DISABLE_READDIR_ON_OPEN: EMPTY_DIR, GDAL_HTTP_MAX_RETRY: "5", GDAL_HTTP_RETRY_DELAY: "3", AWS_NO_SIGN_REQUEST: "YES" }
+        run: python -m pipeline.terrain terrain
+      - if: steps.terrain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: terrain
+          key: ${{ steps.terrain.outputs.cache-primary-key }}
+
+      - name: Modelllauf aus dem Zwischenspeicher
+        uses: actions/cache/restore@v6
+        with:
+          path: model
+          key: model-none
+          restore-keys: model-
+      - name: Archiv der Messwerte holen
+        run: |
+          mkdir live
+          if git fetch -q --depth 1 origin live 2>/dev/null; then
+            for f in archive.json scores.json stations.json; do
+              if git cat-file -e "FETCH_HEAD:$f" 2>/dev/null; then git show "FETCH_HEAD:$f" > "live/$f"; fi
+            done
+          fi
+
+      - name: Prognose rechnen
+        id: calc
+        run: |
+          before=$(ls model 2>/dev/null | head -1 | cut -c1-10)
+          mkdir -p _site/data
+          python -m pipeline.forecast terrain model _site/data live
+          run=$(ls model | head -1 | cut -c1-10)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ "$run" != "$before" ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+          cp site/* _site/
+          mkdir _site/terrain _site/live
+          cp terrain/*.png terrain/meta.json _site/terrain/
+          if [ -f live/stations.json ]; then cp live/stations.json _site/live/; fi
+          du -sh _site
+      - if: steps.calc.outputs.fresh == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: model
+          key: model-${{ steps.calc.outputs.run }}-${{ github.run_id }}
+
+      - name: Archiv sichern
+        continue-on-error: true
+        run: |
+          cd live
+          git init -q -b live
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Messwerte $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: _site, retention-days: 1 }
+      - id: deploy
+        uses: actions/deploy-pages@v5
