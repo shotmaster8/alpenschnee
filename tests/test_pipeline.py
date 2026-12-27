@@ -1,4 +1,5 @@
 """Ganzer Ablauf gegen einen nachgebauten Server mit den Formaten von GeoSphere und SLF."""
+import gzip
 import json
 import tempfile
 import threading
@@ -27,7 +28,7 @@ def truth(k, la, lo):
 
 
 class Mock(BaseHTTPRequestHandler):
-    calls, flaky, asc, order = [], 1, True, ("time", "lat", "lon")
+    more, calls, flaky, asc, order = False, [], 1, True, ("time", "lat", "lon")
 
     def log_message(self, *a):
         pass
@@ -86,6 +87,21 @@ class Mock(BaseHTTPRequestHandler):
             return self.send(dict(stations=[dict(id=11320, name="INNSBRUCK", lat=float(LA[9]), lon=float(LO[9]), altitude=578., is_active=True), dict(id=1, name="FERN", lat=60., lon=9., altitude=1., is_active=True)]))
         if u.path.startswith("/station"):
             return self.send(dict(timestamps=[f(NOW)], features=[dict(properties=dict(station="11320", parameters=dict(TL=dict(data=[1.5]), SCHNEE=dict(data=[None]))))]))
+        if u.path == "/tirol" and Mock.more:
+            P = lambda i, **k: dict(id=f"x{i}", geometry=dict(coordinates=[float(LO[20 + i]), float(LA[20 + i]), 2100.]), properties=dict(name=f"T{i}", operator="LWD Tirol", date=NOW.astimezone(timezone(timedelta(hours=1))).isoformat(), **k))
+            return self.send(dict(features=[P(0, HS=80.4, HSD24=3.2, LT=-4.), P(1, LT=-5.), P(2, WG=3)]))
+        if u.path.startswith("/lombardia") and Mock.more:
+            if "nf78" in u.path:
+                return self.send([dict(idsensore="7", nomestazione="Bormio", lat=str(LA[30]), lng=str(LO[30]), quota="2300"), dict(idsensore="8", nomestazione="alt", lat="46", lng="10", quota="1", datastop="x")])
+            loc = (NOW + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.000")
+            return self.send([dict(idsensore="7", data=loc, valore="91", stato="VA"), dict(idsensore="7", data=loc, valore="-999", stato="VA")])
+        if u.path.startswith("/france/Q_73") and Mock.more:
+            c = "NUM_POSTE;NOM_USUEL;LAT;LON;ALTI;AAAAMMJJ;NEIGETOTX;QNEIGETOTX;NEIGETOT06;QNEIGETOT06\n"
+            for k, h, q in ((2, "50", "1"), (1, "48", "1"), (60, "9", "1")):
+                c += f"73001;BONNEVAL-NIVOSE;{LA[35]};{LO[35]};2700;{NOW - timedelta(days=k):%Y%m%d};60;1;{h};{q}\n"
+            return self.send(gzip.compress((c + f"73002;X;45.5;6.5;900;{NOW:%Y%m%d};;;;\n").encode()))
+        if u.path == "/bz" and Mock.more:
+            return self.send(dict(Items=[dict(Id="1", Shortname="Kurzras", SnowHeight="66", LastUpdate=(NOW + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S"), GpsInfo=[dict(Latitude=float(LA[33]), Longitude=float(LO[33]), Altitude=2000)]), dict(Id="2", SnowHeight="--", LastUpdate="2026-01-01T00:00:00", GpsInfo=[dict(Latitude=46.6, Longitude=11., Altitude=1)])]))
         self.send(b"nein", 404)
 
 
@@ -96,6 +112,7 @@ def srv():
     u = f"http://127.0.0.1:{s.server_port}"
     forecast.API = stations.API = u
     stations.SLF = u + "/slf"
+    stations.TIROL, stations.LOMBARDIA, stations.FRANCE, stations.SUEDTIROL = u + "/tirol", u + "/lombardia", u + "/france", u + "/bz"
     forecast.time.sleep = lambda *_: None
     return u
 
@@ -199,3 +216,12 @@ def test_cache_and_main(srv, small, tmp_path, monkeypatch):
     monkeypatch.setattr(nowcast, "load", lambda: 1 / 0)                         # Ausfall: Prognose läuft weiter
     go()
     assert json.loads((tmp_path / "data/status.json").read_text())["now"] is None
+
+
+def test_all_networks(srv, monkeypatch):
+    monkeypatch.setattr(Mock, "more", True)
+    st = {s["id"]: s for s in stations.load()}
+    assert st["Ax0"]["hs"] == 80 and st["Ax0"]["d"] == 3 and st["Ax0"]["t"] == -4 and "hs" not in st["Ax1"] and "Ax2" not in st
+    assert st["L7"]["hs"] == 91 and "L8" not in st and abs(datetime.fromisoformat(st["L7"]["time"]) - NOW) < timedelta(minutes=1)
+    assert st["F73001"]["hs"] == 48 and st["F73001"]["name"] == "Bonneval" and "F73002" not in st
+    assert st["B1"]["hs"] == 66 and "B2" not in st

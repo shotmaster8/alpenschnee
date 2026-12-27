@@ -35,7 +35,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 #home{position:absolute;right:12px;top:12px;height:44px;padding:0 14px;border:0;border-radius:6px;background:#fff;color:#14212c;box-shadow:0 1px 5px #0005}
 #scale{position:absolute;left:12px;bottom:12px;width:min(300px,calc(100% - 84px));background:#fff;color:#14212c;border-radius:6px;padding:8px 10px;font-size:13px}
 #scale div{height:12px;border-radius:3px;margin-bottom:3px;background:linear-gradient(90deg,#e6f5fd,#b3ddf7 25%,#70b7e8 50%,#708ac9 75%,#aa67bd)}
-#scale p{display:flex;justify-content:space-between;margin:0}
+#scale b{font-weight:600;display:block;margin-bottom:5px}#scale p{display:flex;justify-content:space-between;margin:0}
 </style>
 <main id="stage">
   <canvas id="map" aria-label="Drehbare 3D-Karte der Alpen"></canvas>
@@ -44,7 +44,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
   <button id="home">Ganze Karte</button>
   <div id="nav"><button id="plus" aria-label="Näher">+</button><button id="minus" aria-label="Weiter weg">−</button><button id="north" aria-label="Nach Norden ausrichten"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2l4.5 10h-9z" fill="#d3231b"/><path d="M12 22l4.5-10h-9z" fill="#8896a2"/></svg></button></div>
   <p id="hint">Ziehen bewegt, Mausrad zoomt, rechte Maustaste dreht</p>
-  <div id="scale"><div></div><p><span>1 cm</span><span>5</span><span>15</span><span>40</span><span>90</span></p></div>
+  <div id="scale"><b id="scalet">Neuschnee in cm</b><div></div><p id="ticks"></p></div>
   <p id="load" role="status">Gelände wird geladen …</p>
 </main>
 <style>
@@ -54,7 +54,7 @@ h1{font-size:34px}#side small{color:var(--soft);font-size:14px;display:block;mar
 #card h2{font-size:26px}
 #card dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}#card dt{font-size:14px;color:var(--soft)}#card dd{margin:0;font-size:14px}
 #card .num{font-size:46px;display:block}#card .num::after{content:" cm";font-size:20px}
-#sum{margin:0 0 10px;font-size:14px;color:var(--soft)}
+#sum,#near{margin:0 0 6px;font-size:14px;color:var(--soft)}#dT,#dB{font-weight:600}
 #lh,#list button{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px;gap:6px;text-align:left;width:100%}
 #lh{font-size:13px;color:var(--soft);padding:0 8px 4px}#lh :nth-child(n+2),#list :is(b,i){text-align:right}
 #list{display:flex;flex-direction:column}#find{width:100%;height:44px;border:1px solid var(--line);border-radius:6px;background:var(--fill);padding:0 10px;margin-bottom:8px}
@@ -71,16 +71,17 @@ fieldset span{display:grid;place-items:center;min-height:40px;border-radius:4px;
   <section id="card">
     <h2 id="name">&nbsp;</h2><select id="spot" aria-label="Skigebiet"></select>
     <small id="from">Neuschnee</small>
-    <dl><div><dt>Berg, <span id="zT"></span></dt><dd><b class="num" id="cmT">–</b><span id="wT"></span></dd></div>
-    <div><dt>Tal, <span id="zB"></span></dt><dd><b class="num" id="cmB">–</b><span id="wB"></span></dd></div></dl>
+    <dl><div><dt>Berg, <span id="zT"></span></dt><dd><b class="num" id="cmT">–</b><span id="dT"></span><br><span id="wT"></span></dd></div>
+    <div><dt>Tal, <span id="zB"></span></dt><dd><b class="num" id="cmB">–</b><span id="dB"></span><br><span id="wB"></span></dd></div></dl>
+    <p id="near"></p>
     <p id="sum"></p>
   </section>
   
-  <fieldset><label><input type="radio" name="look" id="look1" value="1" checked><span>Farbskala</span></label><label><input type="radio" name="look" id="look0" value="0"><span>Natürlich</span></label></fieldset>
+  <fieldset aria-label="Darstellung"><label><input type="radio" name="look" id="look2" value="2" checked><span>Schneehöhe</span></label><label><input type="radio" name="look" id="look1" value="1"><span>Neuschnee</span></label><label><input type="radio" name="look" id="look0" value="0"><span>Natürlich</span></label></fieldset>
   <fieldset id="srcs" hidden><label><input type="radio" name="src" id="src0" value="real" checked><span>Prognose</span></label><label><input type="radio" name="src" id="src1" value="demo"><span>Demo Sturm</span></label></fieldset>
   <label id="mess" hidden><input type="checkbox" id="m0"><span id="messt">Gemessene Schneehöhen</span></label>
   <button id="how">Wie genau ist das?</button>
-  <section id="all"><input id="find" type="search" placeholder="Skigebiet oder Land" aria-label="Skigebiet oder Land suchen"><div id="lh"><span>Neuschnee in cm</span><span>Berg</span><span>Tal</span></div><div id="list"></div></section>
+  <section id="all"><input id="find" type="search" placeholder="Skigebiet oder Land" aria-label="Skigebiet oder Land suchen"><div id="lh"><span>Am Berg, in cm</span><span>Höhe</span><span>neu</span></div><div id="list"></div></section>
 </aside>
 <style>
 #dock{grid-area:dock;border-top:1px solid var(--line);padding:10px 18px 8px;display:grid;grid-template-columns:52px 118px minmax(0,1fr);gap:14px;align-items:center}
@@ -98,15 +99,14 @@ fieldset span{display:grid;place-items:center;min-height:40px;border-radius:4px;
 dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);max-width:620px;width:calc(100% - 32px);max-height:86vh;padding:24px;overflow-y:auto}dialog::backdrop{background:#0008}
 dialog h2{font-size:28px;margin-bottom:10px}dialog h3{font-size:17px;margin:16px 0 4px}dialog p{margin:0 0 8px}dialog a{color:inherit}.x{height:44px;padding:0 20px;border:0;border-radius:6px;background:var(--ink);color:var(--bg);margin-top:10px}
 @media(max-width:860px){
- body{grid-template:"stage" minmax(0,1fr) "dock" auto "side" auto/minmax(0,1fr)}
+ body{grid-template:"stage" 48% "dock" auto "side" minmax(0,1fr)/minmax(0,1fr)}
  #side{border:0;border-top:1px solid var(--line);padding:10px 16px;gap:8px;display:grid;grid-template-columns:1fr 1fr}
- #side header,#card,#how,#mess{grid-column:1/-1}#all,#name{display:none}header{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}h1{font-size:24px}#side small{margin:0;font-size:13px}
+ #side header,#card,#how,#mess,#side fieldset{grid-column:1/-1}#all,#name{display:none}header{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}h1{font-size:21px}#side{align-content:start}#side small{margin:0;font-size:13px}
  #spot{display:block;width:100%;height:44px;border:1px solid var(--line);border-radius:6px;background:var(--fill);padding:0 10px;font-weight:600;margin-bottom:4px}
- #card{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}#spot,#from,#sum{grid-column:1/-1}#card dl{margin:4px 0}#card .num{font-size:32px}#card dd,#card dt{font-size:13px}#sum{display:none}
+ #card{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}#spot,#from,#sum,#near{grid-column:1/-1}#card dl{margin:4px 0}#card .num{font-size:32px}#card dd,#card dt{font-size:13px}#sum,#from{display:none!important}
  #how{min-height:32px;font-size:14px}
  #dock{padding:8px 16px;grid-template-columns:48px 1fr;gap:4px 12px}#play{width:48px;height:48px}#track{grid-column:1/-1}#bars,#slider,#now{height:38px}
 }
-@media(max-width:860px) and (max-height:760px){#side small,#how{display:none}}
 </style>
 <footer id="dock">
   <button id="play" aria-label="Abspielen"></button>
@@ -120,14 +120,17 @@ dialog h2{font-size:28px;margin-bottom:10px}dialog h3{font-size:17px;margin:16px
   <h3>So entsteht der Schnee</h3>
   <p id="src-text">Grundlage ist jede Zelle des 1-km-Modells von GeoSphere Austria. Temperatur und Feuchte werden stündlich mit dem Höhenverlauf der Umgebung auf die echte Geländehöhe umgerechnet, auch bei kalter Luft im Tal. Ob Schnee oder Regen fällt, gibt das Wettermodell vor, für andere Höhen verschiebt es die Feuchtkugeltemperatur. Neuer Schnee ist je nach Kälte lockerer oder schwerer, setzt sich danach und schmilzt über null Grad.</p>
   <p>In Österreich und den Nachbargebieten bestimmt die Kurzfristprognose den Niederschlag der nächsten drei Stunden. Die Karte wird halbstündlich neu gerechnet und lädt den neuen Stand selbst nach. In den Westalpen gibt es diese Kurzfristprognose nicht, dort gilt durchgehend das Wettermodell.</p>
+  <h3>Schneehöhe und Neuschnee</h3>
+  <p>Die Schneehöhe ist der Schnee, der insgesamt liegt, geschätzt aus den Messstationen im Umkreis und dem Neuschnee der Prognose. Zahlen mit Plus sind Neuschnee ab Beginn der Prognose. Werte aus Frankreich sind meist ein bis zwei Tage alt. Wo keine Station in der Nähe misst, steht ein Strich und die Karte bleibt grau. Auf präparierten Pisten kann es anders aussehen.</p>
+  <p id="dcheck"></p>
   <h3>Laufende Prüfung</h3>
   <p id="check">Temperatur: noch kein Vergleich mit Messstationen für diesen Lauf.</p>
   <p id="score">Neuschnee: Der Vergleich mit gemessenem Neuschnee beginnt nach dem ersten vollen Tag.</p>
   <h3>Grenzen</h3>
-  <p>Die Karte zeigt Neuschnee seit Beginn der Prognose, nicht die gesamte Schneehöhe. Gletscher und schon verschneite Hänge wirken deshalb anfangs dunkel. Verwehung, Kunstschnee und Schmelze durch Sonne fehlen. Vor allem die Niederschlagsmenge bleibt eine Vorhersage und kann deutlich danebenliegen.</p>
+  <p>Verwehung, Kunstschnee und Schmelze durch Sonne fehlen. Vor allem die Niederschlagsmenge bleibt eine Vorhersage und kann deutlich danebenliegen.</p>
   <h3>Darstellung</h3>
-  <p>Berge sind nah 1,6-fach und aus der Ferne bis 5-fach überhöht, die Skifahrer sind Deko, stark vergrößert und nicht auf echten Pisten unterwegs. Die rote Linie im Gelände ist die Schneefallgrenze. Nicht für Touren- oder Lawinenentscheidungen verwenden.</p>
-  <p>Prognose: GeoSphere Austria, CC BY 4.0, umgerechnet. Messwerte: GeoSphere Austria und WSL-Institut für Schnee- und Lawinenforschung SLF (<a href="https://www.slf.ch">www.slf.ch</a>), CC BY 4.0. Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA.</p>
+  <p>Berge sind nah gut 2-fach und aus der Ferne bis 7-fach überhöht, die Skifahrer sind Deko, stark vergrößert und nicht auf echten Pisten unterwegs. Die rote Linie im Gelände ist die Schneefallgrenze. Nicht für Touren- oder Lawinenentscheidungen verwenden.</p>
+  <p>Prognose: GeoSphere Austria, CC BY 4.0, umgerechnet. Messwerte: GeoSphere Austria, WSL-Institut für Schnee- und Lawinenforschung SLF (<a href="https://www.slf.ch">www.slf.ch</a>) und Lawinenwarndienst Tirol, CC BY 4.0, Météo-France (Licence Ouverte 2.0), ARPA Lombardia und Open Data Hub Südtirol. Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA.</p>
   <button class="x">Schließen</button>
 </dialog>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>

@@ -25,6 +25,7 @@ GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repos
 - `pipeline/snow.py`: Schneephysik
 - `pipeline/forecast.py`: Abruf des 1-km-Gitters, Bilder für die Karte, Temperaturprüfung
 - `pipeline/nowcast.py`: Kurzfristprognose für die nächsten drei Stunden (Österreich und Nachbargebiete)
+- `pipeline/depth.py`: Schneehöhe im Gelände, geschätzt aus den Messstationen
 - `pipeline/stations.py`: gemessene Schneehöhen, tägliche Prüfung der Neuschneeprognose
 - `pipeline/terrain.py`: Höhenmodell, Kacheln, Hanglinien für die Skifahrer
 - `pipeline/resorts.json`: Skigebiete: Name, Land, Breite, Länge, Berg, Tal. Hier lassen sich weitere ergänzen.
@@ -42,10 +43,14 @@ GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repos
 
 ## Grenzen
 
-Die Karte zeigt Neuschnee seit Prognosebeginn, nicht die Gesamtschneehöhe. Verwehung, Kunstschnee und Schmelze durch Sonne fehlen. Nicht für Lawinen- oder Tourenentscheidungen verwenden.
+Die Schneehöhe ist aus Messstationen geschätzt (mittlerer Fehler steht auf der Seite), für Piemont, Aostatal und Venetien fehlen offene Messwerte. Verwehung, Kunstschnee und Schmelze durch Sonne fehlen. Nicht für Lawinen- oder Tourenentscheidungen verwenden.
 
 ## Daten
 
 - Prognose und Messwerte Österreich: GeoSphere Austria, CC BY 4.0
 - Messwerte Schweiz: WSL-Institut für Schnee- und Lawinenforschung SLF, [www.slf.ch](https://www.slf.ch), CC BY 4.0
+- Messwerte Tirol: Lawinenwarndienst Tirol und Partner, CC BY 4.0
+- Messwerte Frankreich: Météo-France, Licence Ouverte 2.0
+- Messwerte Lombardei: ARPA Lombardia, dati.lombardia.it
+- Messwerte Südtirol: Open Data Hub
 - Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA

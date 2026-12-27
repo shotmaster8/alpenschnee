@@ -79,6 +79,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           if [ "$run" != "$before" ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
           cp site/* _site/
+          sed -i "s/app\.js\"/app.js?v=${GITHUB_SHA::8}\"/" _site/index.html   # neuer Code kommt sofort an
           mkdir _site/terrain _site/live
           cp terrain/*.png terrain/meta.json _site/terrain/
           if [ -f live/stations.json ]; then cp live/stations.json _site/live/; fi

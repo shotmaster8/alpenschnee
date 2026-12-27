@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import requests
 
-from . import correct, nowcast, snow
+from . import correct, depth, nowcast, snow
 from .common import CM_MAX, DLAT, DLON, MM_MAX, dump, enc_sqrt, grid, save_png
 
 API = os.environ.get("GEOSPHERE_URL", "https://dataset.api.hub.geosphere.at/v1")
@@ -198,12 +198,18 @@ def render(out, z, hours, run, times, resorts, stations=(), nc=None):
         raise RuntimeError(f"{len(rows)} statt {len(times)} Stunden")
     q = np.array(rows)                                # Stunde, Größe, Punkt
     ser = lambda n: dict(c=[0] + q[:, 0, n].round(1).tolist(), p=q[:, 1, n].round(2).tolist(), f=q[:, 2, n].round(2).tolist(), t=q[:, 3, n].round(1).tolist())
-    dump(out / "resorts.json", [{**r, "s": [ser(2 * i), ser(2 * i + 1)]} for i, r in enumerate(resorts)])
+    lay = depth.Depth(stations)
+    print("Schneehöhe an ausgelassenen Stationen:", lay.error)
+    if lay.ok:                                         # gemessene Schneehöhe, auf das Gelände übertragen
+        f, trust = lay.field(z, snow.LEVELS)
+        save_png(out / "depth.png", np.vstack([np.dstack([enc_sqrt(half(v), CM_MAX) for v in f]), np.repeat(np.round(half(trust) * 255).astype(np.uint8)[..., None], 3, 2)]))
+    full = lambda r: [dict(zip(("cm", "near"), lay.point(*r["path"][e], h))) for e, h in ((0, r["top"]), (-1, r["base"]))]
+    dump(out / "resorts.json", [{**r, "s": [ser(2 * i), ser(2 * i + 1)], "d": full(r)} for i, r in enumerate(resorts)])
     dump(out / "pred.json", dict(run=run.isoformat(), start=times[0].isoformat(), st={s["id"]: ser(n + i)["c"] for i, s in enumerate(stations)}))
     hl, hx = half(np.zeros(z.shape)).shape
     dump(out / "status.json", dict(
         run=run.isoformat(), start=(times[0] - timedelta(hours=1)).isoformat(), hours=len(times), made=datetime.now(timezone.utc).isoformat(timespec="minutes"),
-        cm=CM_MAX, mm=MM_MAX, check=check, now=nc[0].isoformat() if nc else None, g=[lo[0], la[0], DLON, DLAT, len(lo), len(la)], h=[lo[0] + DLON / 2, la[0] - DLAT / 2, DLON * 2, DLAT * 2, hx, hl]))
+        cm=CM_MAX, mm=MM_MAX, depth=lay.ok, dcheck=lay.error, check=check, now=nc[0].isoformat() if nc else None, g=[lo[0], la[0], DLON, DLAT, len(lo), len(la)], h=[lo[0] + DLON / 2, la[0] - DLAT / 2, DLON * 2, DLAT * 2, hx, hl]))
     return q
 
 

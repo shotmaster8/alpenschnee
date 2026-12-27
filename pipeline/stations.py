@@ -1,4 +1,7 @@
-"""Gemessene Schneehöhen und Temperaturen (SLF Schweiz, GeoSphere Österreich) und Prüfung der Neuschneeprognose."""
+"""Gemessene Schneehöhen und Temperaturen aus sechs offenen Messnetzen und Prüfung der Neuschneeprognose."""
+import csv
+import gzip
+import io
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -60,24 +63,114 @@ def tawes():
     return out
 
 
+TIROL = os.environ.get("TIROL_URL", "https://static.avalanche.report/weather_stations/stations.geojson")
+LOMBARDIA = os.environ.get("LOMBARDIA_URL", "https://www.dati.lombardia.it/resource")
+FRANCE = os.environ.get("FRANCE_URL", "https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT")
+SUEDTIROL = os.environ.get("SUEDTIROL_URL", "https://tourism.opendatahub.com/v1/Weather/Measuringpoint")
+
+
+def tirol():
+    """Lawinenwarndienst Tirol und Partner."""
+    out = []
+    for f in get(TIROL).json()["features"]:
+        p, (lo, la, *z) = f["properties"], f["geometry"]["coordinates"]
+        hs, t = num(p.get("HS"), 0, 900), num(p.get("LT"), -50, 45)
+        if not z or not inside(la, lo) or p.get("operator") == "GeoSphere Austria" or (hs is None and t is None):
+            continue
+        o = dict(id="A" + str(f["id"])[:12], name=p["name"], lat=round(la, 4), lon=round(lo, 4), alt=round(z[0]), time=iso(p["date"]).astimezone(timezone.utc).isoformat(), src="LWD Tirol")
+        if hs is not None:
+            o["hs"] = round(hs)
+            if num(p.get("HSD24"), -300, 300) is not None and z[0] > 1000:
+                o["d"] = round(p["HSD24"])
+        if t is not None:
+            o["t"] = t
+        out.append(o)
+    return out
+
+
+def lombardia():
+    st = {s["idsensore"]: s for s in get(LOMBARDIA + "/nf78-nj6b.json", {"tipologia": "Altezza Neve", "$limit": 500}).json() if not s.get("datastop") and inside(float(s["lat"]), float(s["lng"]))}
+    since = (datetime.now(timezone.utc) - timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%S")
+    q = {"$where": "idsensore in(" + ",".join(f"'{k}'" for k in st) + f") and data > '{since}' and stato = 'VA'", "$order": "data", "$limit": 20000}
+    by = {}
+    for m in get(LOMBARDIA + "/647i-nhxk.json", q).json():
+        v = num(float(m["valore"]), -10, 900)
+        if v is not None:
+            by.setdefault(m["idsensore"], []).append((m["data"], max(v, 0)))
+    return [dict(id="L" + k, name=st[k]["nomestazione"], lat=round(float(st[k]["lat"]), 4), lon=round(float(st[k]["lng"]), 4), alt=round(float(st[k]["quota"])),
+                 time=(iso(v[-1][0]) - timedelta(hours=1)).isoformat(), src="ARPA Lombardia", hs=round(float(np.median([x for _, x in v[-3:]])))) for k, v in by.items()]
+
+
+def france():
+    """Météo-France, tägliche Werte je Département; meist ein bis zwei Tage alt."""
+    y = datetime.now(timezone.utc).year
+    oldest, new = (datetime.now(timezone.utc) - timedelta(days=4)).strftime("%Y%m%d"), {}
+    for d in ("04", "05", "06", "26", "38", "73", "74"):
+        raw = None
+        for a in (y - 1, y):                           # der Dateiname nennt die beiden letzten Jahre
+            try:
+                raw = get(f"{FRANCE}/Q_{d}_latest-{a}-{a + 1}_autres-parametres.csv.gz", tries=2).content
+                break
+            except RuntimeError:
+                continue
+        if raw is None:
+            print("WARNUNG Frankreich, Département", d, "fehlt")
+            continue
+        for q in csv.DictReader(io.StringIO(gzip.decompress(raw).decode("utf8", "replace")), delimiter=";"):
+            if q["AAAAMMJJ"] < oldest:
+                continue
+            for k in ("NEIGETOT06", "NEIGETOTX"):
+                if q[k].strip() and q["Q" + k].strip() != "2":
+                    if q["AAAAMMJJ"] >= new.get(q["NUM_POSTE"], {"AAAAMMJJ": ""})["AAAAMMJJ"]:
+                        new[q["NUM_POSTE"]] = {**q, "hs": float(q[k])}
+                    break
+    return [dict(id="F" + k, name=q["NOM_USUEL"].replace("_NIVO", "").replace("_SAPC", "").replace("-NIVOSE", "").replace(" -S-", "").strip(" _").title(), lat=round(float(q["LAT"]), 4), lon=round(float(q["LON"]), 4), alt=round(float(q["ALTI"])),
+                 time=datetime.strptime(q["AAAAMMJJ"] + "06", "%Y%m%d%H").replace(tzinfo=timezone.utc).isoformat(), src="Météo-France", hs=round(q["hs"]))
+            for k, q in new.items() if 0 <= q["hs"] < 900 and inside(float(q["LAT"]), float(q["LON"]))]
+
+
+def suedtirol():
+    j = get(SUEDTIROL, {"pagesize": 500, "pagenumber": 1}).json()
+    out = []
+    for p in j if isinstance(j, list) else j.get("Items", []):
+        g = (p.get("GpsInfo") or [p])[0]
+        la, lo, z = (g.get(k) for k in ("Latitude", "Longitude", "Altitude"))
+        f = lambda k, a, b: num(float(str(p[k]).replace(",", ".")), a, b) if str(p.get(k) or "").replace(",", "").replace(".", "").replace("-", "").isdigit() else None
+        hs, when = f("SnowHeight", 0, 900), p.get("LastUpdate")
+        if not (la and lo and z and when) or hs is None or not inside(la, lo):
+            continue
+        when = datetime.fromisoformat(when[:19])
+        when = (when - timedelta(hours=1)).replace(tzinfo=timezone.utc)
+        out.append(dict(id="B" + str(p.get("Id")), name=p.get("Shortname") or "Südtirol", lat=round(la, 4), lon=round(lo, 4), alt=round(z), time=when.isoformat(), src="Südtirol", hs=round(hs)))
+    return out
+
+
 def load():
-    """Beide Netze; fällt eines aus, bleibt das andere."""
-    out, errs, cut = [], [], datetime.now(timezone.utc) - timedelta(hours=6)
-    for f in (slf, tawes):
+    """Alle Messnetze; fällt eines aus, bleiben die anderen. Temperaturen höchstens 6 Stunden, Schneehöhen höchstens 4 Tage alt."""
+    out, now = [], datetime.now(timezone.utc)
+    for f in (slf, tawes, tirol, lombardia, france, suedtirol):
         try:
-            out += [s for s in f() if iso(s["time"]) > cut]
+            part = f()
+            print(f"{f.__name__}: {len(part)} Stationen, {sum('hs' in s for s in part)} mit Schneehöhe")
         except Exception as e:
-            errs.append(f"{f.__name__}: {e!r}")
-    for e in errs:
-        print("WARNUNG", e)
+            print(f"::warning::{f.__name__} nicht verfügbar: {e!r}"[:400])
+            continue
+        for s in part:
+            age = now - iso(s["time"])
+            if age > timedelta(hours=6):
+                s.pop("t", None), s.pop("d", None)
+            if age > timedelta(days=4):
+                s.pop("hs", None)
+            if "t" in s or "hs" in s:
+                out.append(s)
     if not out:
-        raise RuntimeError("keine Messwerte: " + "; ".join(errs))
+        raise RuntimeError("keine Messwerte")
     return out
 
 
 def score(archive, stations, scores):
     """24-h-Neuschnee: Vorhersage gegen den gemessenen Zuwachs. Eine Vorhersage je Tag wird genau einmal bewertet."""
-    keep, now = [], max(iso(s["time"]) for s in stations if s["src"] == "SLF") if any(s["src"] == "SLF" for s in stations) else None
+    keep, now = [], max((iso(s["time"]) for s in stations if "d" in s), default=None)
     for p in archive:
         t0 = iso(p["start"]) - timedelta(hours=1)
         age = (now - t0).total_seconds() / 3600 if now else 0
