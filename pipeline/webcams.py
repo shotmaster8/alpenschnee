@@ -84,7 +84,8 @@ def find(home, fixed=None):
     """Geprüfter Webcam-Link oder None."""
     try:
         if fixed:
-            return fixed if get(fixed) else None
+            # von Hand geprüft: nur streichen, wenn es die Seite nicht mehr gibt
+            return None if requests.get(fixed, timeout=20, headers={"User-Agent": UA}, stream=True).status_code in (404, 410) else fixed
         if not home or not allowed(home):
             return None
         r = get(home)
@@ -100,7 +101,7 @@ def find(home, fixed=None):
                 return u
     except (requests.RequestException, ValueError, AssertionError) as e:
         print("Webcam:", home, repr(e)[:90], file=sys.stderr)
-    return None
+    return fixed or None
 
 
 def main(areas):

@@ -2,5 +2,13 @@
  "^St\\. Anton": "https://www.skiarlberg.at/de/live-infos/webcams",
  "^(Courchevel|M.ribel|Val Thorens|Les M.nuires)": "https://www.les3vallees.com/fr/live/webcams",
  "^Grindelwald - Wengen": "https://www.jungfrau.ch/de-ch/live/webcams/",
- "^(Ch.serrugg|Toggenburg.*Ch.serrugg)": "https://www.chaeserrugg.ch/de/webcam/"
+ "^(Ch.serrugg|Toggenburg.*Ch.serrugg)": "https://www.chaeserrugg.ch/de/webcam/",
+ "^Skicircus Saalbach": "https://www.saalbach.com/de/live-info/livecams",
+ "^KitzSki": "https://www.kitzski.at/de/aktuelle-info/webcams.html",
+ "^4 Vall.es": "https://verbier4vallees.ch/en/useful-information/webcams",
+ "^La Plagne": "https://www.la-plagne.com/decouvrir-la-plagne/domaine-skiable/webcams",
+ "^Les Arcs": "https://www.lesarcs.com/fr/livecams-et-webcams",
+ "^Tignes - Val": "https://www.tignes.net/webcams",
+ "^Riserva Bianca": "",
+ "^Golm$": ""
 }

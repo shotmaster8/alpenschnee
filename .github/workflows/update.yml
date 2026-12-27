@@ -127,6 +127,8 @@ jobs:
 
       - name: Prognose rechnen
         id: calc
+        env:
+          IMPRESSUM: ${{ secrets.IMPRESSUM }}   # Anschrift nur hier, nicht im Repository
         run: |
           mkdir -p _site/data model
           before=$(ls model | head -1 | cut -c1-10)
@@ -135,6 +137,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           if [ "$run" != "$before" ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
           cp -r site/* _site/
+          python -m pipeline.legal _site
           sed -i -E "s/(app|text)\.js\"/\1.js?v=${GITHUB_SHA::8}\"/g" _site/index.html   # neuer Code kommt sofort an
           mkdir _site/terrain _site/live
           cp terrain/*.webp terrain/meta.json _site/terrain/
