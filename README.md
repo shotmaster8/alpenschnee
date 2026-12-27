@@ -29,7 +29,7 @@ GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repos
 - `pipeline/depth.py`: Schneehöhe im Gelände, geschätzt aus den Messstationen
 - `pipeline/stations.py`: gemessene Schneehöhen, tägliche Prüfung der Neuschneeprognose
 - `pipeline/terrain.py`: Höhenmodell, Kacheln, Modellhöhen
-- `pipeline/roads.py`: große Straßen und Talstädte aus OpenStreetMap, einmal je Monat neu
+- `pipeline/roads.py`: große Straßen und Talstädte aus dem OpenStreetMap-Auszug „Alps“ von Geofabrik, höchstens einmal je Monat neu
 - `pipeline/areas.py`: alle Skigebiete aus OpenSkiMap, einmal je Woche neu
 - Nur die Karte zum Einbetten: `?karte`, mit Hintergrundfarbe `?karte&grund=ffffff`
 - `config.json`: Kartenausschnitt

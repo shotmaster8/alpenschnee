@@ -89,11 +89,18 @@ jobs:
       - name: Straßen laden (einmal je Monat, die Karte läuft auch ohne)
         id: newroads
         if: steps.roads.outputs.cache-hit != 'true' && (github.event_name != 'schedule' || steps.roads.outputs.cache-matched-key == '')
-        timeout-minutes: 25
+        timeout-minutes: 20
         continue-on-error: true
         run: |
-          if python -m pipeline.roads roads; then echo "ok=true" >> "$GITHUB_OUTPUT"
-          else echo "::warning::Straßen nicht geladen"; fi
+          set -x
+          sudo apt-get install -qy osmium-tool > /dev/null
+          curl -fsSL --retry 3 -A "alpenschnee (GitHub Actions)" -o /tmp/alps.pbf https://download.geofabrik.de/europe/alps-latest.osm.pbf || curl -fsSL -A "alpenschnee (GitHub Actions)" -o /tmp/alps.pbf https://download.geofabrik.de/europe/alps/alps-latest.osm.pbf
+          osmium tags-filter --no-progress -o /tmp/r.pbf /tmp/alps.pbf w/highway=motorway,trunk,primary n/place=city,town
+          rm /tmp/alps.pbf
+          osmium export --no-progress --add-unique-id=type_id --geometry-types=point,linestring -f geojsonseq -o /tmp/r.jsonl /tmp/r.pbf
+          python -m pipeline.roads /tmp/r.jsonl roads 2>&1 | tee /tmp/r.log || { echo "::warning::Straßen: $(tail -1 /tmp/r.log)"; exit 1; }
+          echo "::notice::$(tail -1 /tmp/r.log | cut -c1-400)"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
       - if: steps.newroads.outputs.ok == 'true'
         uses: actions/cache/save@v6
         with:

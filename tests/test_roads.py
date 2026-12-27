@@ -48,12 +48,12 @@ def test_towns():
 
 
 def test_file_round_trip(tmp_path, monkeypatch):
-    p = line(47.0, 11.0, 11.9)
-    monkeypatch.setattr(R, "ask", lambda q: [dict(lat=47.27, lon=11.39, tags=dict(name="Innsbruck", population="130000"))] if "place" in q else [way(1, p)])
+    f = [dict(type="Feature", id="w1", properties=dict(highway="motorway"), geometry=dict(type="LineString", coordinates=[[b, a] for a, b in line(47.0, 11.0, 11.9)])),
+         dict(type="Feature", id="n1", properties=dict(place="city", name="Innsbruck", population="130000"), geometry=dict(type="Point", coordinates=[11.39, 47.27]))]
+    (tmp_path / "x").write_text("".join("\x1e" + json.dumps(x) + "\n" for x in f))
     monkeypatch.setitem(R.CFG, "min_motorway", 10)
     monkeypatch.setitem(R.CFG, "min_towns", 1)
-    monkeypatch.setenv("OVERPASS_WAIT", "0")
-    R.main(tmp_path)
+    R.main(tmp_path / "x", tmp_path)
     j = json.loads((tmp_path / "roads.json").read_text())
     q = np.vstack([np.cumsum(np.array(v).reshape(-1, 2), 0) for _, *v in j["lines"]]) / 1e4
     assert {x[0] for x in j["lines"]} == {1} and np.allclose(q[:, 0], 47, atol=2e-4) and np.allclose([q[:, 1].min(), q[:, 1].max()], [11, 11.9], atol=2e-3)

@@ -1,40 +1,34 @@
-"""Große Straßen und Talstädte aus OpenStreetMap (ODbL): Autobahnen, Schnellstraßen und lange Bundes- und Passstraßen, ohne Tunnel."""
-import os
+"""Große Straßen und Talstädte aus dem Alpen-Auszug von OpenStreetMap (Geofabrik, ODbL): Autobahnen, Schnellstraßen und lange Bundes- und Passstraßen, ohne Tunnel."""
+import json
 import re
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
-import requests
 from scipy.spatial import cKDTree
 
 from .areas import in_rim
 from .common import CFG, E, N, S, W, dump
 
-URLS = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter").split()
 KX, KY = 111.32 * np.cos(np.radians((N + S) / 2)), 111.2
 LONG, TWIN = CFG.get("road_km", 45), .09             # ab dieser Länge zählt eine Bundesstraße; Abstand der Gegenfahrbahn in km
 
 
-def ask(q, tries=6):
-    err = None
-    for k in range(tries):
-        try:
-            r = requests.post(URLS[k % len(URLS)], data={"data": q}, timeout=400, headers={"User-Agent": "alpenschnee (GitHub Actions)"})
-            if r.status_code == 200:
-                j = r.json()
-                if "error" not in j.get("remark", ""):
-                    return j["elements"]
-                err = j["remark"][:200]
-            else:
-                err = f"HTTP {r.status_code}"
-        except (requests.RequestException, ValueError) as e:
-            err = repr(e)[:200]
-        if k < tries - 1:
-            print("warte:", err, file=sys.stderr, flush=True)
-            time.sleep(float(os.environ.get("OVERPASS_WAIT", 20)) * (k + 1))
-    raise RuntimeError(f"Overpass: {err}")
+def load(path):
+    """Zeilen aus „osmium export -f geojsonseq“: Straßen und Orte in der Form, die roads() und towns() erwarten."""
+    ways, nodes = [], []
+    with open(path, encoding="utf-8") as f:
+        for z in f:
+            z = z.strip("\x1e \n")
+            if not z:
+                continue
+            j = json.loads(z)
+            t, g = j["properties"], j["geometry"]
+            if g["type"] == "Point" and t.get("place") in ("city", "town"):
+                nodes.append(dict(lat=g["coordinates"][1], lon=g["coordinates"][0], tags=t))
+            elif g["type"] == "LineString" and (t.get("highway") in ("motorway", "trunk") or t.get("highway") == "primary" and t.get("ref")):
+                ways.append(dict(id=j.get("id") or len(ways), tags=t, geometry=[dict(lat=b, lon=a) for a, b in g["coordinates"]]))
+    return ways, nodes
 
 
 def length(p):
@@ -155,16 +149,8 @@ def towns(nodes):
     return [[n, la, lo, pop] for n, (pop, la, lo) in sorted(r.items(), key=lambda q: -q[1][0])]
 
 
-def main(out):
-    ways, nodes = [], ask(f'[out:json][timeout:300];node["place"~"^(city|town)$"]["population"]({S},{W},{N},{E});out;')
-    la, lo = np.linspace(S, N, 4), np.linspace(W, E, 5)
-    for a, b in zip(la, la[1:]):
-        for c, d in zip(lo, lo[1:]):
-            if not any(in_rim(x, y) for x in np.linspace(c, d, 12) for y in np.linspace(a, b, 12)):
-                continue
-            box = f"({a:.4f},{c:.4f},{b:.4f},{d:.4f})"
-            ways += ask(f'[out:json][timeout:300];(way["highway"~"^(motorway|trunk)$"]{box};way["highway"="primary"]["ref"]{box};);out tags geom;')
-            time.sleep(float(os.environ.get("OVERPASS_WAIT", 20)) / 10)
+def main(src, out):
+    ways, nodes = load(src)
     r, o = roads(ways), towns(nodes)
     km = [sum(length(p) for c, p in r if c == k) for k in (1, 2)]
     if km[0] < CFG.get("min_motorway", 1500) or len(o) < CFG.get("min_towns", 40):
@@ -178,4 +164,4 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])
