@@ -18,3 +18,11 @@ def test_seiten_links_und_zaehler(tmp_path):
     i, d, x = ((tmp_path / f).read_text() for f in ("impressum.html", "datenschutz.html", "index.html"))
     assert "Vor &lt;Nach&gt;<br>Weg 1<br>12345 Ort" in i and "mailto:a@b.de" in i and "GoatCounter" in d and "GitHub Pages" in d
     assert x.count("impressum.html") == 1 and x.count("datenschutz.html") == 1 and x.count("snowyalps.goatcounter.com") == 1
+
+
+def test_nur_name_und_mail(tmp_path):
+    (tmp_path / "index.html").write_text(SITE.read_text())
+    assert build(tmp_path, "Vor Nach\na@b.de")
+    x = (tmp_path / "index.html").read_text()
+    assert not (tmp_path / "impressum.html").exists() and "impressum.html" not in x
+    assert "Vor Nach<br>" in (tmp_path / "datenschutz.html").read_text() and x.count("datenschutz.html") == 1 and "goatcounter.com" in x
