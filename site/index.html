@@ -2,16 +2,16 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Alpenschnee: Schneehöhe und Neuschnee auf der 3D-Karte</title>
+<title>Snowy Alps: Schneehöhe und Neuschnee auf der 3D-Karte</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#131d2e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23131d2e'/%3E%3Cpath d='M3 26 13 8l5 9 3-4 8 13z' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="description" content="Schneehöhe, Schneefall und Neuschnee der nächsten zwei Tage für über 280 Skigebiete auf einer 3D-Karte der Alpen. Kostenlos, stündlich neu.">
-<meta property="og:title" content="Alpenschnee">
+<meta property="og:title" content="Snowy Alps">
 <meta property="og:description" content="Wo liegt Schnee, wo schneit es gerade? 3D-Karte der Alpen, stündlich neu.">
-<meta property="og:type" content="website"><meta property="og:url" content="https://shotmaster8.github.io/alpenschnee/">
-<meta property="og:image" content="https://shotmaster8.github.io/alpenschnee/preview.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://shotmaster8.github.io/alpenschnee/"><link rel="alternate" hreflang="de" href="https://shotmaster8.github.io/alpenschnee/?lang=de"><link rel="alternate" hreflang="en" href="https://shotmaster8.github.io/alpenschnee/?lang=en"><link rel="alternate" hreflang="fr" href="https://shotmaster8.github.io/alpenschnee/?lang=fr"><link rel="alternate" hreflang="it" href="https://shotmaster8.github.io/alpenschnee/?lang=it"><link rel="alternate" hreflang="x-default" href="https://shotmaster8.github.io/alpenschnee/">
+<meta property="og:type" content="website"><meta property="og:url" content="https://snowyalps.com/">
+<meta property="og:image" content="https://snowyalps.com/preview.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://snowyalps.com/"><link rel="alternate" hreflang="de" href="https://snowyalps.com/?lang=de"><link rel="alternate" hreflang="en" href="https://snowyalps.com/?lang=en"><link rel="alternate" hreflang="fr" href="https://snowyalps.com/?lang=fr"><link rel="alternate" hreflang="it" href="https://snowyalps.com/?lang=it"><link rel="alternate" hreflang="x-default" href="https://snowyalps.com/">
 <link rel="preload" href="fonts/sofia.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="terrain/net.webp" as="fetch" crossorigin><link rel="preload" href="terrain/oro.webp" as="fetch" crossorigin>
 <link rel="preload" href="terrain/over.webp" as="fetch" crossorigin media="(min-width:600px) and (min-height:600px)"><link rel="preload" href="terrain/over_s.webp" as="fetch" crossorigin media="(max-width:599px),(max-height:599px)">
@@ -30,7 +30,7 @@ h1,h2,h3,p{margin:0}button,select,input{font:inherit;color:inherit;border-radius
 #tags button,#tip{position:absolute;left:0;top:0;white-space:nowrap;padding:3px 7px 2px;font-size:16px;line-height:1.25;background:#131d2ed9;color:#fff}
 #tags button{visibility:hidden;pointer-events:none}#tags b{font-weight:800}#tags .on{background:#fff;color:#131d2e;font-size:18px;padding:4px 9px 3px}
 #tip{background:#fff;color:#131d2e;pointer-events:none}
-#towns span{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;font-size:14px;color:#ffe3b5;padding-bottom:7px;text-shadow:0 0 2px #0d1521,0 0 2px #0d1521,0 0 3px #0d1521}#towns .big{font-size:16px;font-weight:600}
+#towns span{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;font-size:14px;color:#ffe3b5;background:#131d2ecc;padding:1px 5px 0}#towns .big{font-size:16px;font-weight:600}
 #top{position:absolute;left:28px;top:22px;pointer-events:none;max-width:min(520px,calc(100% - 420px))}
 #home{font-size:21px;font-weight:800;letter-spacing:-.005em;pointer-events:auto;background:var(--base);padding:5px 10px 3px;margin-left:-10px}
 #lead{font-size:44px;font-weight:700;line-height:1.04;letter-spacing:-.012em;margin-top:12px;text-wrap:balance;transition:opacity .25s}#lead span{background:var(--base);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:2px 10px 0;margin-left:-10px}.near #lead{opacity:0}
@@ -79,7 +79,7 @@ dialog{border:0;background:#fff;color:#131d2e;color-scheme:light;max-width:640px
 <main id="stage">
   <canvas id="map" data-a="map"></canvas>
   <div id="towns" aria-hidden="true"></div><div id="tags"></div><div id="tip" hidden></div>
-  <div id="top"><button id="home">Alpenschnee</button><h1 id="lead"><span id="leadt"></span></h1></div>
+  <div id="top"><button id="home">Snowy Alps</button><h1 id="lead"><span id="leadt"></span></h1></div>
   <div id="tools"><button id="lens" data-t="search" aria-expanded="false" aria-controls="panel">Skigebiet suchen</button><select id="lang" data-a="lang"><option value="de">DE</option><option value="en">EN</option><option value="fr">FR</option><option value="it">IT</option></select></div>
   <div id="modes"><fieldset><label><input type="radio" name="look" id="look2" value="2" checked><span data-t="m2">Schneehöhe</span></label><label><input type="radio" name="look" id="look1" value="1"><span data-t="m1">Neuschnee</span></label><label><input type="radio" name="look" id="look0" value="0"><span data-t="m0">Natürlich</span></label></fieldset>
     <div id="scale"><div id="steps"><i></i><i></i><i></i><i></i><i></i></div><p id="ticks"></p><small id="gap" data-t="gap"></small><small data-t="line"></small></div></div>

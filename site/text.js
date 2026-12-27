@@ -1,7 +1,7 @@
 // Alle Texte der Seite. {a}, {b} … werden ersetzt.
 const TEXT = {
   de: {
-    loc: 'de-DE', title: 'Alpenschnee: Schneehöhe und Neuschnee auf der 3D-Karte', map: 'Drehbare 3D-Karte der Alpen', load: 'Gelände wird geladen …', build: 'Karte wird aufgebaut …',
+    loc: 'de-DE', title: 'Snowy Alps: Schneehöhe und Neuschnee auf der 3D-Karte', map: 'Drehbare 3D-Karte der Alpen', load: 'Gelände wird geladen …', build: 'Karte wird aufgebaut …',
     find: 'Skigebiet oder Land', search: 'Skigebiet suchen', close: 'Schließen', sort: 'Sortieren nach', s_top: 'Bekanntheit', s_km: 'Größe', s_hoehe: 'Schneehöhe', s_neu: 'Neuschnee', s_name: 'Name', c_top: 'Am Berg, in cm', c_h: 'Höhe', c_n: 'neu', none: 'Kein Skigebiet gefunden. Die Liste enthält Gebiete ab 20 km Piste.', piste: '{a} km Piste, {b}',
     m2: 'Schneehöhe', m1: 'Neuschnee', m0: 'Natürlich', gap: 'schraffiert: keine Messwerte', line: 'rote Linie: Schneefallgrenze', how: 'Wie genau?', in: 'Näher', out: 'Weiter weg', north: 'Nach Norden ausrichten', lang: 'Sprache', time: 'Zeitpunkt', play: 'Abspielen', pause: 'Anhalten',
     pick: 'Skigebiet antippen oder suchen', off: 'Auswahl aufheben', more: 'Mehr zu diesem Skigebiet', cmnew: '{a} cm neu', top: 'Berg', valley: 'Tal', until: 'bis {a}', cam: 'Webcam', site: 'Website', share: 'Link teilen', copied: 'Link kopiert', nocopy: 'Kopieren nicht möglich',
@@ -17,7 +17,7 @@ const TEXT = {
     lim: ['Grenzen', 'Verwehung, Kunstschnee und Schmelze durch Sonne fehlen. Berge sind 2- bis 7-fach überhöht, die Skifahrer sind Deko. Nicht für Touren- oder Lawinenentscheidungen verwenden.'], src: 'Quellen', run: 'Modelllauf {a}', upd: 'Kurzfrist {a}',
   },
   en: {
-    loc: 'en-GB', title: 'Alpenschnee: snow depth and fresh snow on a 3D map of the Alps', map: 'Rotatable 3D map of the Alps', load: 'Loading terrain …', build: 'Building the map …',
+    loc: 'en-GB', title: 'Snowy Alps: snow depth and fresh snow on a 3D map of the Alps', map: 'Rotatable 3D map of the Alps', load: 'Loading terrain …', build: 'Building the map …',
     find: 'Ski area or country', search: 'Find a ski area', close: 'Close', sort: 'Sort by', s_top: 'Popularity', s_km: 'Size', s_hoehe: 'Snow depth', s_neu: 'Fresh snow', s_name: 'Name', c_top: 'At the top, in cm', c_h: 'depth', c_n: 'fresh', none: 'No ski area found. The list covers areas with at least 20 km of pistes.', piste: '{a} km of pistes, {b}',
     m2: 'Snow depth', m1: 'Fresh snow', m0: 'Natural', gap: 'hatched: no measurements', line: 'red line: snowfall limit', how: 'How accurate?', in: 'Zoom in', out: 'Zoom out', north: 'Face north', lang: 'Language', time: 'Time', play: 'Play', pause: 'Pause',
     pick: 'Tap or search for a ski area', off: 'Clear selection', more: 'More about this ski area', cmnew: '{a} cm fresh', top: 'Top', valley: 'Valley', until: 'until {a}', cam: 'Webcam', site: 'Website', share: 'Share link', copied: 'Link copied', nocopy: 'Could not copy',
@@ -33,7 +33,7 @@ const TEXT = {
     lim: ['Limits', 'Wind drift, artificial snow and melting by the sun are not included. Mountains are drawn 2 to 7 times taller, the skiers are decoration. Do not use this for touring or avalanche decisions.'], src: 'Sources', run: 'Model run {a}', upd: 'short-range {a}',
   },
   fr: {
-    loc: 'fr-FR', title: 'Alpenschnee : enneigement et neige fraîche sur une carte 3D des Alpes', map: 'Carte 3D des Alpes', load: 'Chargement du relief …', build: 'Construction de la carte …',
+    loc: 'fr-FR', title: 'Snowy Alps : enneigement et neige fraîche sur une carte 3D des Alpes', map: 'Carte 3D des Alpes', load: 'Chargement du relief …', build: 'Construction de la carte …',
     find: 'Domaine skiable ou pays', search: 'Chercher un domaine skiable', close: 'Fermer', sort: 'Trier par', s_top: 'Popularité', s_km: 'Taille', s_hoehe: 'Hauteur de neige', s_neu: 'Neige fraîche', s_name: 'Nom', c_top: 'En altitude, en cm', c_h: 'total', c_n: 'frais', none: 'Aucun domaine trouvé. La liste contient les domaines à partir de 20 km de pistes.', piste: '{a} km de pistes, {b}',
     m2: 'Enneigement', m1: 'Neige fraîche', m0: 'Naturel', gap: 'hachuré : aucune mesure', line: 'ligne rouge : limite pluie-neige', how: 'Fiabilité ?', in: 'Zoomer', out: 'Dézoomer', north: 'Orienter au nord', lang: 'Langue', time: 'Heure', play: 'Lecture', pause: 'Pause',
     pick: 'Touchez ou cherchez un domaine', off: 'Annuler la sélection', more: 'Plus sur ce domaine', cmnew: '{a} cm de neige fraîche', top: 'Sommet', valley: 'Vallée', until: 'jusqu’à {a}', cam: 'Webcam', site: 'Site web', share: 'Partager', copied: 'Lien copié', nocopy: 'Copie impossible',
@@ -49,7 +49,7 @@ const TEXT = {
     lim: ['Limites', 'Le vent, la neige de culture et la fonte au soleil ne sont pas pris en compte. Le relief est exagéré de 2 à 7 fois et les skieurs sont décoratifs. Ne pas utiliser pour des décisions de randonnée ou d’avalanche.'], src: 'Sources', run: 'Modèle du {a}', upd: 'courte échéance {a}',
   },
   it: {
-    loc: 'it-IT', title: 'Alpenschnee: altezza della neve e neve fresca su una mappa 3D delle Alpi', map: 'Mappa 3D delle Alpi', load: 'Caricamento del rilievo …', build: 'Creazione della mappa …',
+    loc: 'it-IT', title: 'Snowy Alps: altezza della neve e neve fresca su una mappa 3D delle Alpi', map: 'Mappa 3D delle Alpi', load: 'Caricamento del rilievo …', build: 'Creazione della mappa …',
     find: 'Comprensorio o paese', search: 'Cerca un comprensorio', close: 'Chiudi', sort: 'Ordina per', s_top: 'Popolarità', s_km: 'Dimensione', s_hoehe: 'Altezza neve', s_neu: 'Neve fresca', s_name: 'Nome', c_top: 'In quota, in cm', c_h: 'totale', c_n: 'fresca', none: 'Nessun comprensorio trovato. L’elenco contiene quelli con almeno 20 km di piste.', piste: '{a} km di piste, {b}',
     m2: 'Altezza neve', m1: 'Neve fresca', m0: 'Naturale', gap: 'tratteggiato: nessuna misura', line: 'linea rossa: limite delle nevicate', how: 'Quanto è preciso?', in: 'Ingrandisci', out: 'Riduci', north: 'Orienta a nord', lang: 'Lingua', time: 'Ora', play: 'Riproduci', pause: 'Pausa',
     pick: 'Tocca o cerca un comprensorio', off: 'Annulla selezione', more: 'Altro su questo comprensorio', cmnew: '{a} cm di neve fresca', top: 'Monte', valley: 'Valle', until: 'fino a {a}', cam: 'Webcam', site: 'Sito web', share: 'Condividi', copied: 'Link copiato', nocopy: 'Copia non riuscita',
