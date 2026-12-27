@@ -108,7 +108,8 @@
         float hold=(1.-.75*smoothstep(.30,.48,st))*smoothstep(.2,2.,vE),tree=1.-.45*smoothstep(.015,.05,st)*(1.-smoothstep(1650.,1950.,e));
         vec2 ly=lying();vec3 gray=vec3(dot(c,vec3(.33)))*1.1+.07;
         if(uMode<.5)c=mix(c,vec3(.86,.90,.96),(1.-exp(-max(cm+ly.x*.35-.3*nz,0.)/4.))*hold*tree);
-        else if(uMode>1.5){float t=ly.x+cm;c=mix(gray,pow(rampD(t),vec3(1.7)),smoothstep(3.,10.,t)*smoothstep(.2,2.,vE)*smoothstep(.35,.6,ly.y));}
+        else if(uMode>1.5){float t=ly.x+cm;c=mix(gray,pow(rampD(t),vec3(1.7)),smoothstep(3.,10.,t)*smoothstep(.2,2.,vE)*smoothstep(.35,.6,ly.y));
+          float g=exp2(floor(log2(max(vD/uPx*9.,.02)))),q=abs(fract((vP.x+vP.y)/g*.5)-.5)*2.;c=mix(c,vec3(.62),.55*smoothstep(.62,.78,q)*(1.-smoothstep(.25,.45,ly.y))*uHasD);}
         else c=mix(vec3(dot(c,vec3(.33)))*1.1+.07,pow(ramp(cm),vec3(1.7)),smoothstep(.3,1.,cm)*smoothstep(.2,2.,vE));
         float glow=0.;if(uRk>0.){vec4 r=texture2D(uR,vT);float m=vD/uPx;
           vec2 d=(1.-vec2(r.r,r.a))*uRk,hw=vec2(max(.050,1.7*m),max(.034,1.15*m)),aa=max(vec2(fwidth(d.x),fwidth(d.y))*.8,vec2(.004));
@@ -302,7 +303,7 @@
     $('list').onclick = e => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i, true); }; $('find').oninput = $('sort').onchange = paint;
     $('slider').oninput = e => { playing = false; setPlay(); setTime(+e.target.value); }; $('play').onclick = () => { playing = !playing; if (playing && t >= TT - 0.05) setTime(0); setPlay(); };
     $('home').onclick = home; $('plus').onclick = () => zoom(0.5); $('minus').onclick = () => zoom(2); $('north').onclick = () => go({ ...view, a: 0, p: view.d > 200 ? 0.76 : 1.05 }, 0.7);
-    const looks = () => { if (!st.depth && U.uMode.value === 2) { U.uMode.value = 1; $('look1').checked = true; } const m = U.uMode.value; $('look2').closest('label').hidden = !st.depth; $('scale').hidden = m < 0.5; $('scalet').textContent = m > 1.5 ? 'Schneehöhe in cm' : 'Neuschnee in cm'; $('ticks').innerHTML = (m > 1.5 ? [10, 40, 80, 150, 250] : [1, 5, 15, 40, 90]).map(x => `<span>${x}</span>`).join(''); };
+    const looks = () => { if (!st.depth && U.uMode.value === 2) { U.uMode.value = 1; $('look1').checked = true; } const m = U.uMode.value; $('look2').closest('label').hidden = !st.depth; $('scale').hidden = m < 0.5; $('gap').hidden = m < 1.5; $('scalet').textContent = m > 1.5 ? 'Schneehöhe in cm' : 'Neuschnee in cm'; $('ticks').innerHTML = (m > 1.5 ? [10, 40, 80, 150, 250] : [1, 5, 15, 40, 90]).map(x => `<span>${x}</span>`).join(''); };
     document.querySelectorAll('[name=look]').forEach(x => x.onchange = () => { U.uMode.value = +x.value; looks(); paint(); }); looks(); layer();
     async function source(demo, keep) { // Datensatz laden: Prognose, neuer Stand oder erfundene Demo
       const d = demo ? 'demo/' : 'data/', [a, b] = await Promise.all([json(d + 'status.json'), json(d + 'resorts.json')]), at = t0 + t * 36e5, name = resorts[sel].name; for (const k of crew) { k.on = k.all.visible = false; k.t.material.opacity = 0; } gen++; for (const f of frames.values()) drop(f); frames.clear(); shown = [null, null]; dir = d; st = a; resorts = b; TT = st.hours; t0 = Date.parse(st.start); U.uG.value = gv(st.g); U.uK.value = gv(st.h); U.uHl.value = st.h[5]; $('demo').hidden = !demo; $('slider').max = TT; sel = Math.max(0, resorts.findIndex(r => r.name === name)); wire(); build(); setTime(keep ? (at - t0) / 36e5 : t); bars(); fill(); looks(); layer(); }

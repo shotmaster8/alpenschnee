@@ -33,6 +33,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 #tags button,#dots span{visibility:hidden;pointer-events:none}#dots span{position:absolute;left:0;top:0;font-size:13px;padding:2px 6px;border-radius:9px;background:#14212ce0;color:#fff;white-space:nowrap}
 #fresh{position:absolute;right:12px;top:64px;height:44px;padding:0 14px;border:0;border-radius:6px;background:#d3231b;color:#fff;font-weight:600}
 #towns span{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;font-size:13px;color:#fff;padding-bottom:9px;text-shadow:0 0 3px #0b141c,0 0 3px #0b141c,0 1px 5px #0b141c}#towns .big{font-size:15px}#towns span::after{content:"";position:absolute;left:calc(50% - 3px);bottom:0;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #0b141c}
+#gap{display:block;margin-top:4px;font-size:13px;color:var(--dim,#5a6772)}#gap[hidden]{display:none}
 #tags .on{background:#d3231b;color:#fff}
 #tip{background:#14212c;color:#fff;pointer-events:none}
 #nav{position:absolute;right:12px;bottom:12px;width:44px;background:#fff;color:#14212c;border-radius:6px;box-shadow:0 1px 5px #0005;overflow:hidden}#nav button{display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:inherit;font-size:24px;line-height:1}#nav button+button{border-top:1px solid #d5dee5}#nav button:hover,#home:hover{background:#edf3f7}
@@ -52,7 +53,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
   <button id="home">Ganze Karte</button>
   <div id="nav"><button id="plus" aria-label="Näher">+</button><button id="minus" aria-label="Weiter weg">−</button><button id="north" aria-label="Nach Norden ausrichten"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2l4.5 10h-9z" fill="#d3231b"/><path d="M12 22l4.5-10h-9z" fill="#8896a2"/></svg></button></div>
   <p id="hint">Ziehen bewegt, Mausrad zoomt, rechte Maustaste dreht</p>
-  <div id="scale"><b id="scalet">Neuschnee in cm</b><div></div><p id="ticks"></p></div>
+  <div id="scale"><b id="scalet">Neuschnee in cm</b><div></div><p id="ticks"></p><small id="gap">Schraffiert: keine Messwerte</small></div>
   <p id="load" role="status">Gelände wird geladen …</p>
 </main>
 <style>
