@@ -2,7 +2,7 @@ name: Prognose aktualisieren
 
 on:
   schedule:
-    - cron: "11,41 * * * *"      # halbstündlich, abseits der vollen Stunde
+    - cron: "4,19,34,49 * * * *" # Ziel: halbstündlich. GitHub lässt bei Last Läufe aus, daher öfter anstoßen
   workflow_dispatch:
   push:
     branches: [main]
@@ -56,7 +56,9 @@ jobs:
 
       - name: Woche
         id: week
-        run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+          echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Skigebiete aus dem Zwischenspeicher
         id: areas
         uses: actions/cache/restore@v6
@@ -76,6 +78,27 @@ jobs:
         with:
           path: areas
           key: ${{ steps.areas.outputs.cache-primary-key }}
+
+      - name: Straßen aus dem Zwischenspeicher
+        id: roads
+        uses: actions/cache/restore@v6
+        with:
+          path: roads
+          key: roads-${{ hashFiles('config.json', 'pipeline/roads.py') }}-${{ steps.week.outputs.m }}
+          restore-keys: roads-
+      - name: Straßen laden (einmal je Monat, die Karte läuft auch ohne)
+        id: newroads
+        if: steps.roads.outputs.cache-hit != 'true' && (github.event_name != 'schedule' || steps.roads.outputs.cache-matched-key == '')
+        timeout-minutes: 25
+        continue-on-error: true
+        run: |
+          if python -m pipeline.roads roads; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Straßen nicht geladen"; fi
+      - if: steps.newroads.outputs.ok == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: roads
+          key: ${{ steps.roads.outputs.cache-primary-key }}
 
       - name: Modelllauf aus dem Zwischenspeicher
         uses: actions/cache/restore@v6
@@ -106,6 +129,7 @@ jobs:
           mkdir _site/terrain _site/live
           cp terrain/*.png terrain/meta.json _site/terrain/
           if [ -f live/stations.json ]; then cp live/stations.json _site/live/; fi
+          if [ -f roads/roads.json ]; then cp roads/roads.json _site/terrain/; fi
           du -sh _site
       - if: steps.calc.outputs.fresh == 'true'
         uses: actions/cache/save@v6

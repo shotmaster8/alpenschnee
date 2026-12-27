@@ -32,12 +32,13 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 #tags button,#tip{position:absolute;left:0;top:0;white-space:nowrap;border:0;border-radius:5px;padding:4px 8px;font-size:14px;background:#fff;color:#14212c;box-shadow:0 1px 5px #0005}
 #tags button,#dots span{visibility:hidden;pointer-events:none}#dots span{position:absolute;left:0;top:0;font-size:13px;padding:2px 6px;border-radius:9px;background:#14212ce0;color:#fff;white-space:nowrap}
 #fresh{position:absolute;right:12px;top:64px;height:44px;padding:0 14px;border:0;border-radius:6px;background:#d3231b;color:#fff;font-weight:600}
+#towns span{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;font-size:13px;color:#fff;padding-bottom:9px;text-shadow:0 0 3px #0b141c,0 0 3px #0b141c,0 1px 5px #0b141c}#towns .big{font-size:15px}#towns span::after{content:"";position:absolute;left:calc(50% - 3px);bottom:0;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #0b141c}
 #tags .on{background:#d3231b;color:#fff}
 #tip{background:#14212c;color:#fff;pointer-events:none}
 #nav{position:absolute;right:12px;bottom:12px;width:44px;background:#fff;color:#14212c;border-radius:6px;box-shadow:0 1px 5px #0005;overflow:hidden}#nav button{display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:inherit;font-size:24px;line-height:1}#nav button+button{border-top:1px solid #d5dee5}#nav button:hover,#home:hover{background:#edf3f7}
 #hint{position:absolute;left:50%;top:68px;transform:translateX(-50%);margin:0;padding:7px 12px;border-radius:6px;background:#14212c;color:#fff;font-size:14px;white-space:nowrap;pointer-events:none;transition:opacity .5s}#hint.gone{opacity:0}
 @media(max-width:860px) and (pointer:coarse){#plus,#minus{display:none!important}#nav #north{border:0}#scale{width:min(240px,calc(100% - 84px))!important}#hint{font-size:13px;padding:6px 10px}}
-.only{display:block!important}.only #side,.only #dock,.only #scale,.only #home,.only #nav,.only #hint,.only #dots{display:none!important}.only #stage{height:100%}
+.only{display:block!important}.only #side,.only #dock,.only #scale,.only #home,.only #nav,.only #hint,.only #dots,.only #towns{display:none!important}.only #stage{height:100%}
 #demo{position:absolute;left:12px;top:12px;background:#ffd23c;color:#14212c;border-radius:5px;padding:6px 10px;font-weight:600;font-size:14px}
 #home{position:absolute;right:12px;top:12px;height:44px;padding:0 14px;border:0;border-radius:6px;background:#fff;color:#14212c;box-shadow:0 1px 5px #0005}
 #scale{position:absolute;left:12px;bottom:12px;width:min(300px,calc(100% - 84px));background:#fff;color:#14212c;border-radius:6px;padding:8px 10px;font-size:13px}
@@ -46,7 +47,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 </style>
 <main id="stage">
   <canvas id="map" aria-label="Drehbare 3D-Karte der Alpen"></canvas>
-  <div id="dots"></div><div id="tags"></div><div id="tip" hidden></div>
+  <div id="towns" aria-hidden="true"></div><div id="dots"></div><div id="tags"></div><div id="tip" hidden></div>
   <div id="demo" hidden>Demo: erfundener Schneesturm</div>
   <button id="home">Ganze Karte</button>
   <div id="nav"><button id="plus" aria-label="Näher">+</button><button id="minus" aria-label="Weiter weg">−</button><button id="north" aria-label="Nach Norden ausrichten"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2l4.5 10h-9z" fill="#d3231b"/><path d="M12 22l4.5-10h-9z" fill="#8896a2"/></svg></button></div>
@@ -88,7 +89,7 @@ fieldset span{display:grid;place-items:center;min-height:40px;border-radius:4px;
   <fieldset id="srcs" hidden><label><input type="radio" name="src" id="src0" value="real" checked><span>Prognose</span></label><label><input type="radio" name="src" id="src1" value="demo"><span>Demo Sturm</span></label></fieldset>
   <label id="mess" hidden><input type="checkbox" id="m0"><span id="messt">Gemessene Schneehöhen</span></label>
   <button id="how">Wie genau ist das?</button>
-  <section id="all"><input id="find" type="search" placeholder="Skigebiet oder Land" aria-label="Skigebiet oder Land suchen"><label id="sortl">Sortieren nach <select id="sort"><option value="km">Größe</option><option value="hoehe">Schneehöhe</option><option value="neu">Neuschnee</option><option value="name">Name</option></select></label><div id="lh"><span>Am Berg, in cm</span><span>Höhe</span><span>neu</span></div><div id="list"></div><p id="none" hidden>Kein Skigebiet gefunden. Die Liste enthält Gebiete ab 20 km Piste.</p></section>
+  <section id="all"><input id="find" type="search" placeholder="Skigebiet oder Land" aria-label="Skigebiet oder Land suchen"><label id="sortl">Sortieren nach <select id="sort"><option value="top">Bekanntheit</option><option value="km">Größe</option><option value="hoehe">Schneehöhe</option><option value="neu">Neuschnee</option><option value="name">Name</option></select></label><div id="lh"><span>Am Berg, in cm</span><span>Höhe</span><span>neu</span></div><div id="list"></div><p id="none" hidden>Kein Skigebiet gefunden. Die Liste enthält Gebiete ab 20 km Piste.</p></section>
 </aside>
 <style>
 #dock{grid-area:dock;border-top:1px solid var(--line);padding:10px 18px 8px;display:grid;grid-template-columns:52px 118px minmax(0,1fr);gap:14px;align-items:center}
@@ -136,7 +137,7 @@ dialog h2{font-size:28px;margin-bottom:10px}dialog h3{font-size:17px;margin:16px
   <p>Verwehung, Kunstschnee und Schmelze durch Sonne fehlen. Vor allem die Niederschlagsmenge bleibt eine Vorhersage und kann deutlich danebenliegen.</p>
   <h3>Darstellung</h3>
   <p>Berge sind nah gut 2-fach und aus der Ferne bis 7-fach überhöht, die Skifahrer sind Deko, stark vergrößert und nicht auf echten Pisten unterwegs. Die rote Linie im Gelände ist die Schneefallgrenze. Nicht für Touren- oder Lawinenentscheidungen verwenden.</p>
-  <p>Skigebiete ab 20 km Piste: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> über <a href="https://openskimap.org">OpenSkiMap</a>, ODbL. Prognose: GeoSphere Austria, CC BY 4.0, umgerechnet. Messwerte: GeoSphere Austria, WSL-Institut für Schnee- und Lawinenforschung SLF (<a href="https://www.slf.ch">www.slf.ch</a>) und Lawinenwarndienst Tirol, CC BY 4.0, Météo-France (Licence Ouverte 2.0), ARPA Lombardia und Open Data Hub Südtirol. Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA.</p>
+  <p>Skigebiete ab 20 km Piste: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> über <a href="https://openskimap.org">OpenSkiMap</a>, ODbL. Straßen und Orte: © OpenStreetMap-Mitwirkende, ODbL. Reihenfolge nach Bekanntheit: je Region das meistbesuchte Gebiet, danach nach Pistenlänge. Prognose: GeoSphere Austria, CC BY 4.0, umgerechnet. Messwerte: GeoSphere Austria, WSL-Institut für Schnee- und Lawinenforschung SLF (<a href="https://www.slf.ch">www.slf.ch</a>) und Lawinenwarndienst Tirol, CC BY 4.0, Météo-France (Licence Ouverte 2.0), ARPA Lombardia und Open Data Hub Südtirol. Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA.</p>
   <button class="x">Schließen</button>
 </dialog>
 <script src="three.min.js"></script>

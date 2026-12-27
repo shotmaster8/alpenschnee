@@ -29,6 +29,7 @@ GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repos
 - `pipeline/depth.py`: Schneehöhe im Gelände, geschätzt aus den Messstationen
 - `pipeline/stations.py`: gemessene Schneehöhen, tägliche Prüfung der Neuschneeprognose
 - `pipeline/terrain.py`: Höhenmodell, Kacheln, Modellhöhen
+- `pipeline/roads.py`: große Straßen und Talstädte aus OpenStreetMap, einmal je Monat neu
 - `pipeline/areas.py`: alle Skigebiete aus OpenSkiMap, einmal je Woche neu
 - Nur die Karte zum Einbetten: `?karte`, mit Hintergrundfarbe `?karte&grund=ffffff`
 - `config.json`: Kartenausschnitt
@@ -55,5 +56,6 @@ Die Schneehöhe ist aus Messstationen geschätzt (mittlerer Fehler steht auf der
 - Messwerte Frankreich: Météo-France, Licence Ouverte 2.0
 - Messwerte Lombardei: ARPA Lombardia, dati.lombardia.it
 - Messwerte Südtirol: Open Data Hub
+- Straßen und Orte: © OpenStreetMap-Mitwirkende, ODbL
 - Skigebiete: © OpenStreetMap-Mitwirkende, über [OpenSkiMap](https://openskimap.org), ODbL
 - Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA

@@ -48,6 +48,18 @@
     function trim() { const l = [...frames.values()].filter(f => f.s && f !== shown[0] && f !== shown[1]).sort((a, b) => a.use - b.use); while (l.length > KEEP) drop(l.shift()); }
     let shown = [null, null], t = 0;
 
+    /* ---------- Straßen: Abstand zur nächsten Straße als Textur, damit sie auf dem Hang liegen und in jedem Abstand scharf sind ---------- */
+    let lanes = [], places = [];                      // [Klasse, x0, z0, x1, z1] in km
+    function roadTex(x0, z0, sx, sz, w, reach, all) { // R: Autobahn, A: Bundesstraße; 255 = auf der Straße, 0 = weiter weg als reach km
+      const h = Math.max(1, Math.round(w * sz / sx)), a = new Uint8Array(w * h * 4), px = w / sx, pz = h / sz;
+      for (const [c, ax, az, bx, bz] of lanes) {
+        if (c > 1 && !all || Math.max(ax, bx) < x0 - reach || Math.min(ax, bx) > x0 + sx + reach || Math.max(az, bz) < z0 - reach || Math.min(az, bz) > z0 + sz + reach) continue;
+        const i0 = clamp(Math.floor((Math.min(ax, bx) - reach - x0) * px), 0, w - 1), i1 = clamp(Math.ceil((Math.max(ax, bx) + reach - x0) * px), 0, w - 1), j0 = clamp(Math.floor((Math.min(az, bz) - reach - z0) * pz), 0, h - 1), j1 = clamp(Math.ceil((Math.max(az, bz) + reach - z0) * pz), 0, h - 1), ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-9, k = c > 1 ? 3 : 0;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const X = x0 + (i + .5) / px - ax, Z = z0 + (j + .5) / pz - az, q = clamp((X * ex + Z * ez) / L, 0, 1), d = Math.hypot(X - q * ex, Z - q * ez), v = 255 * (1 - d / reach), o = (j * w + i) * 4 + k; if (v > a[o]) a[o] = v; }
+      }
+      const x = new T3.DataTexture(a, w, h, T3.RGBAFormat); x.minFilter = x.magFilter = T3.LinearFilter; x.needsUpdate = true; return x;
+    }
+
     /* ---------- Szene ---------- */
     const R = new T3.WebGLRenderer({ canvas: $('map'), antialias: true, powerPreference: 'high-performance' }); let sharp = Math.min(devicePixelRatio, small ? 1.6 : 2); R.setPixelRatio(sharp);
     const scene = new T3.Scene(), cam = new T3.PerspectiveCamera(38, 1, 0.05, 3000);
@@ -75,9 +87,9 @@
     const FIELD = `uniform sampler2D uSa,uSb,uWa,uWb,uZ;uniform vec4 uG,uK;uniform float uMix,uHl,uCm,uMm;
       vec3 wx(sampler2D s,vec2 u){vec2 q=u*uK.xy+uK.zw;q.y=clamp(q.y,.5/uHl,1.-.5/uHl)*.5;return texture2D(s,q).rgb;}
       vec2 weather(vec2 u){vec3 a=wx(uWa,u),b=wx(uWb,u);return vec2(mix(a.r*a.r,b.r*b.r,uMix)*uMm,mix(a.g,b.g,uMix)*5.1);}`; // mm/h und Schneefallgrenze in km
-    const terrainMat = nT => new T3.ShaderMaterial({ uniforms: { ...U, uN: { value: nT }, uOver: { value: nT ? 0 : 1 } }, side: T3.DoubleSide,
+    const terrainMat = nT => new T3.ShaderMaterial({ uniforms: { ...U, uN: { value: nT }, uOver: { value: nT ? 0 : 1 }, uR: { value: blank }, uRk: { value: 0 } }, side: T3.DoubleSide,
       vertexShader: `attribute vec2 mapUv;attribute float sk;uniform float uEx;varying float vS;varying vec2 vU,vT;varying float vE,vD;varying vec2 vP;void main(){vS=sk;vU=mapUv;vT=uv;vE=position.y*1000.;vP=position.xz;vec4 p=modelViewMatrix*vec4(position.x,position.y*uEx,position.z,1.);vD=-p.z;gl_Position=projectionMatrix*p;}`,
-      fragmentShader: `precision highp float;varying vec2 vU,vT,vP;varying float vE,vD,vS;uniform sampler2D uN,uMask,uB,uD,uE;uniform float uHasD;uniform float uOver,uEx,uMode;uniform vec3 uSun,uSunC,uAmb,uSky;${FIELD}
+      fragmentShader: `precision highp float;varying vec2 vU,vT,vP;varying float vE,vD,vS;uniform sampler2D uN,uMask,uB,uD,uE;uniform sampler2D uR;uniform float uHasD,uRk,uPx;uniform float uOver,uEx,uMode;uniform vec3 uSun,uSunC,uAmb,uSky;${FIELD}
       float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
       vec3 ramp(float c){vec3 a=vec3(.80,.91,.98);a=mix(a,vec3(.45,.72,.93),smoothstep(1.,5.,c));a=mix(a,vec3(.16,.47,.80),smoothstep(5.,15.,c));a=mix(a,vec3(.16,.25,.62),smoothstep(15.,40.,c));return mix(a,vec3(.42,.13,.52),smoothstep(40.,90.,c));}
@@ -98,7 +110,14 @@
         if(uMode<.5)c=mix(c,vec3(.86,.90,.96),(1.-exp(-max(cm+ly.x*.35-.3*nz,0.)/4.))*hold*tree);
         else if(uMode>1.5){float t=ly.x+cm;c=mix(gray,pow(rampD(t),vec3(1.7)),smoothstep(3.,10.,t)*smoothstep(.2,2.,vE)*smoothstep(.35,.6,ly.y));}
         else c=mix(vec3(dot(c,vec3(.33)))*1.1+.07,pow(ramp(cm),vec3(1.7)),smoothstep(.3,1.,cm)*smoothstep(.2,2.,vE));
+        float glow=0.;if(uRk>0.){vec4 r=texture2D(uR,vT);float m=vD/uPx;
+          vec2 d=(1.-vec2(r.r,r.a))*uRk,hw=vec2(max(.050,1.7*m),max(.034,1.15*m)),aa=max(vec2(fwidth(d.x),fwidth(d.y))*.8,vec2(.004));
+          vec2 lim=step(d,vec2(uRk*.93)),in_=(1.-smoothstep(hw-aa,hw+aa,d))*lim,ca=(1.-smoothstep(hw*1.6-aa,hw*1.6+aa,d))*lim;
+          vec2 a=vec2(mix(.95,.6,smoothstep(150.,700.,vD)),.9*(1.-smoothstep(70.,190.,vD)));
+          c=mix(c,vec3(.035,.045,.06),ca.y*a.y*.75);c=mix(c,vec3(.80,.78,.72),in_.y*a.y);
+          c=mix(c,vec3(.035,.045,.06),ca.x*a.x*.8);c=mix(c,vec3(1.,.66,.18),in_.x*a.x);glow=in_.x*a.x*.16+in_.y*a.y*.08;}
         vec3 en=normalize(vec3(n.x*uEx,n.y,n.z*uEx));float l=max(dot(en,uSun),0.);float lift=vE*.001-texture2D(uB,vU).r,ao=clamp(.90+lift*.42,.56,1.16);vec3 col=c*ao*(uAmb*(.40+.60*en.y)+uSunC*l*l*1.28);
+        col+=vec3(1.,.72,.34)*glow;
         vec2 f=weather(vU);float w=fwidth(vE)*.75+2.,on=smoothstep(.06,.2,f.r)*(1.-smoothstep(120.,260.,vD));
         col=mix(col,vec3(.93,.20,.16),on*.8*(1.-smoothstep(w*.6,w*1.4,abs(vE-f.g*1000.))));
         col=mix(col,uSky,smoothstep(1.6,6.,vD/${WX.toFixed(1)})*.6);gl_FragColor=vec4(pow(col,vec3(.4545)),1.);}` });
@@ -136,12 +155,14 @@
     /* ---------- Detailkacheln ---------- */
     const TX = WX / meta.cols, TZ = WZ / meta.rows, tiles = new Map(meta.tiles.filter(([r, c]) => inside(-WX / 2 + (c + .5) * TX, -WZ / 2 + (r + .5) * TZ) > -Math.hypot(TX, TZ) / 2).map(([r, c]) => [r * meta.cols + c, { r, c, id: r * meta.cols + c, x: -WX / 2 + c * TX, z: -WZ / 2 + r * TZ }])), MAXT = small ? 7 : 16;
     let loading = 0;
+    const paint_ = (g, w, reach, all) => { const u = g.m.material.uniforms; if (!lanes.length || u.uRk.value) return; u.uR.value = roadTex(g.x0, g.z0, g.sx, g.sz, w, reach, all); u.uRk.value = reach; };
+    const pave = q => paint_(q.g, 512, 0.4, true);
     async function loadTile(q) {
       if (q.g || q.p) return q.p; loading++;
-      q.p = blob(`terrain/t_${q.r}_${q.c}.png`).then(heights).then(h => { const d = small ? 4 : 3; q.g = mesh(h, 1, Math.round(meta.tw / d) + 1, Math.round(meta.th / d) + 1, q.x, q.z, TX, TZ, 1.2, false); scene.add(q.g.m); mask[q.id * 4] = 255; mT.needsUpdate = true; }).catch(e => { q.bad = (q.bad || 0) + 1; console.warn(e); }).finally(() => { q.p = null; loading--; });
+      q.p = blob(`terrain/t_${q.r}_${q.c}.png`).then(heights).then(h => { const d = small ? 4 : 3; q.g = mesh(h, 1, Math.round(meta.tw / d) + 1, Math.round(meta.th / d) + 1, q.x, q.z, TX, TZ, 1.2, false); scene.add(q.g.m); pave(q); mask[q.id * 4] = 255; mT.needsUpdate = true; }).catch(e => { q.bad = (q.bad || 0) + 1; console.warn(e); }).finally(() => { q.p = null; loading--; });
       return q.p;
     }
-    function freeTile(q) { scene.remove(q.g.m); q.g.m.geometry.dispose(); q.g.m.material.uniforms.uN.value.dispose(); q.g.m.material.dispose(); q.g = null; mask[q.id * 4] = 0; mT.needsUpdate = true; }
+    function freeTile(q) { scene.remove(q.g.m); q.g.m.geometry.dispose(); q.g.m.material.uniforms.uN.value.dispose(); if (q.g.m.material.uniforms.uRk.value) q.g.m.material.uniforms.uR.value.dispose(); q.g.m.material.dispose(); q.g = null; mask[q.id * 4] = 0; mT.needsUpdate = true; }
     function lod() {
       const reach = small ? 75 : 120, p = cam.position, l = [];
       for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); if (q.d < reach) { const cx = q.x + TX / 2 - view.x, cz = q.z + TZ / 2 - view.z; q.s = q.d + Math.hypot(cx, cz); l.push(q); } }
@@ -196,6 +217,13 @@
     }
     let depthMap = null;
     async function layer() { const g = gen; U.uHasD.value = 0; depthMap = null; if (!st.depth) return; try { const m = await bitmap(await blob(dir + 'depth.png?v=' + encodeURIComponent(st.made))); if (g !== gen) return; if (U.uD.value !== blank) U.uD.value.dispose(); depthMap = m; U.uD.value = texOf(m); U.uHasD.value = 1; } catch (e) { console.warn(e); } }
+    async function streets() { // darf fehlen: dann bleibt die Karte ohne Straßen
+      const j = await json('terrain/roads.json').catch(() => null); if (!j) return;
+      lanes = j.lines.flatMap(([c, la, lo, ...d]) => { let [x, z] = toXZ(la / 1e4, lo / 1e4); const r = []; for (let i = 0; i < d.length; i += 2) { la += d[i]; lo += d[i + 1]; const [X, Z] = toXZ(la / 1e4, lo / 1e4); r.push([c, x, z, X, Z]); x = X; z = Z; } return r; });
+      paint_(base, small ? 1024 : 2048, WX / (small ? 1024 : 2048) * 4, false); for (const q of tiles.values()) if (q.g) pave(q);
+      places = j.towns.map(([n, la, lo, pop]) => { const [x, z] = toXZ(la, lo); return { x, z, pop, n }; });
+      $('towns').replaceChildren(...places.map(o => { const e = document.createElement('span'); e.textContent = o.n; if (o.pop >= 40000) e.className = 'big'; return o.e = e; }));
+    }
     let curves, tops, order;
     const wire = () => { const v = ([la, lo]) => { const [x, z] = toXZ(la, lo); return new T3.Vector3(x, 0, z); }; curves = resorts.map(r => r.path ? new T3.CatmullRomCurve3(r.path.map(v)) : null); tops = resorts.map(r => v(r.t)); }; wire();
     let sel = 0, flight = null, pick = null, playing = false;
@@ -235,20 +263,24 @@
     const lerp = (c, v) => { const h = Math.min(TT - 1, v | 0); return mix(c[h], c[h + 1], v - h); };
     const plus = v => { const s = cmText(v); return s === '0' ? '0' : '+' + s; }, lies = (r, e) => r.d?.[e] ?? null, about = v => v < 10 ? fmt(v) : fmt(Math.round(v / 5) * 5);
     const kind = (p, f) => p < 0.05 ? 'trocken' : f > 0.8 ? 'Schneefall' : f < 0.2 ? 'Regen' : 'Schneeregen';
+    // Beim Öffnen: je Region das meistbesuchte Skigebiet (Skier Visits nach L. Vanat 2026 und Seilbahnen Schweiz 2025/26)
+    const TOP = [[/^St\. Anton/, 'St. Anton'], [/^La Plagne/, 'La Plagne'], [/^Zermatt/, 'Zermatt'], [/^Skicircus Saalbach/, 'Saalbach'], [/^Campiglio/, 'Madonna di Campiglio'], [/^Val Gardena/, 'Gröden'], [/^Arosa Lenzerheide/, 'Arosa Lenzerheide'], [/^Grindelwald - Wengen/, 'Grindelwald-Wengen'], [/^Planai/, 'Schladming'], [/^Alpe d'Huez/, "Alpe d'Huez"]];
+    let famous = [], prio = [], wide = 850;
     let rows, tags; const LAND = { AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', IT: 'Italien', FR: 'Frankreich', SI: 'Slowenien', LI: 'Liechtenstein' };
     const plain = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').toLowerCase(), slug = r => plain(r.short || r.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     let slugs, words;
     function build() { // resorts sind nach Pistenkilometern sortiert
+      famous = TOP.map(([q]) => resorts.findIndex(r => q.test(r.name))).filter(i => i >= 0); if (famous.length < 5) famous = resorts.slice(0, 10).map((_, i) => i); prio = [...new Set([...famous, ...resorts.keys()])]; const nice = i => TOP.find(([q]) => q.test(resorts[i].name))?.[1];
       $('list').innerHTML = resorts.map((_, i) => `<button data-i="${i}"><span><em></em><small></small></span><b></b><i></i></button>`).join(''); $('tags').innerHTML = resorts.map((_, i) => `<button data-i="${i}" tabindex="-1"><span></span> <b></b></button>`).join('');
       rows = [...$('list').children]; tags = [...$('tags').children]; const seen = {}; slugs = resorts.map(r => { const a = slug(r); seen[a] = (seen[a] || 0) + 1; return seen[a] > 1 ? a + '-' + seen[a] : a; }); words = resorts.map(r => plain([r.name, r.find || '', ...[].concat(r.land || []).map(x => LAND[x] || '')].join(' ')));
-      resorts.forEach((r, i) => { const [n, k] = rows[i].children[0].children; n.textContent = r.name; k.textContent = `${fmt(r.km)} km Piste, ${[].concat(r.land || []).map(x => LAND[x] || x).join(', ')}`; tags[i].children[0].textContent = r.short || r.name; });
+      resorts.forEach((r, i) => { const [n, k] = rows[i].children[0].children; n.textContent = r.name; k.textContent = `${fmt(r.km)} km Piste, ${[].concat(r.land || []).map(x => LAND[x] || x).join(', ')}`; tags[i].children[0].textContent = nice(i) || r.short || r.name; });
     }
     // Aus der Ferne die Schneehöhe, beim Näherkommen auch der Neuschnee
     let close = false; const shownVal = [];
     function tagText(i, total, fresh) { if (total !== undefined) shownVal[i] = [total, fresh]; const [a, b] = shownVal[i], m = U.uMode.value === 1; tags[i].children[1].textContent = m ? plus(b) + ' cm' : a == null ? (close ? plus(b) + ' cm neu' : '') : about(a) + ' cm' + (close ? `, ${plus(b)} neu` : ''); tags[i]._w = 0; }
     function paint() {
       const h = Math.min(TT - 1, t | 0), d = dateAt(t); $('when').innerHTML = day(d) + '<br>' + clock(d) + ' Uhr'; const v = resorts.map(r => lerp(r.s[0].c, t)), total = resorts.map((r, i) => lies(r, 0) == null ? null : lies(r, 0) + v[i]), by = $('sort').value;
-      const rank = by === 'hoehe' ? total.map(x => x ?? -1) : by === 'neu' ? v : null; order = v.map((_, i) => i); if (rank) order.sort((a, b) => rank[b] - rank[a] || a - b); else if (by === 'name') order.sort((a, b) => resorts[a].name.localeCompare(resorts[b].name, 'de'));
+      const rank = by === 'hoehe' ? total.map(x => x ?? -1) : by === 'neu' ? v : null; order = by === 'km' ? v.map((_, i) => i) : [...prio]; if (rank) order.sort((a, b) => rank[b] - rank[a] || a - b); else if (by === 'name') order.sort((a, b) => resorts[a].name.localeCompare(resorts[b].name, 'de'));
       const f = plain($('find').value.trim()).split(/\s+/).filter(Boolean); let hits = 0; order.forEach((i, k) => { rows[i].style.order = k; const no = f.some(w => !words[i].includes(w)); rows[i].hidden = no; if (!no) hits++; }); $('none').hidden = !!hits;
       resorts.forEach((r, i) => { rows[i].children[1].textContent = total[i] == null ? '–' : about(total[i]); rows[i].children[2].textContent = plus(v[i]); tagText(i, total[i], v[i]); rows[i].setAttribute('aria-pressed', i === sel); tags[i].classList.toggle('on', i === sel); });
       const r = resorts[sel]; $('name').textContent = r.name;
@@ -263,7 +295,7 @@
     }
     const start = () => { flight = null; Object.assign(goal, view); };
     function go(to, T) { limit(to); const f = { ...view }; to.a = f.a + Math.atan2(Math.sin(to.a - f.a), Math.cos(to.a - f.a)); const way = Math.hypot(to.x - f.x, to.z - f.z); flight = { f, to, k: 0, T: calm ? 0.01 : T || clamp(0.9 + way / 160 + Math.abs(Math.log(to.d / f.d)) * 0.35, 0.8, 2.8), hop: Math.max(0, way * 0.9 - Math.max(f.d, to.d)) }; }
-    const home = () => go(homeView());
+    const home = () => { const v = homeView(); limit(v); wide = v.d; go(v); };
     function fly(i) { const p = tops[i].clone(), b = resorts[i].b, [bx, bz] = toXZ(b[0], b[1]), q = Math.min(0.3, 4 / (Math.hypot(bx - p.x, bz - p.z) || 1)); p.x = mix(p.x, bx, q); p.z = mix(p.z, bz, q); go({ x: p.x, y: groundKm(p.x, p.z) * NEAR, z: p.z, d: innerWidth < 861 ? 27 : 21, a: Math.abs(view.a) < 0.02 ? -0.35 : view.a, p: 1.12 }); }
     function choose(i, move) { sel = i; try { history.replaceState(null, '', '#' + slugs[i]); } catch (e) { /* Adresse bleibt */ } pick = null; $('tip').hidden = true; paint(); bars(); if (move) fly(i); }
     const setPlay = () => { $('play').setAttribute('aria-label', playing ? 'Anhalten' : 'Abspielen'); $('play').classList.toggle('on', playing); };
@@ -350,8 +382,9 @@
     const put = (e, a) => { if (a) e.style.transform = `translate(${a[0]}px,${a[1]}px) translate(-50%,-100%)`; const v = a ? 'visible' : 'hidden'; if (e._v !== v) e.style.visibility = e._v = v; };
     function labels() {
       const used = [], free = (a, w, h) => a && a[0] > w && a[0] < vw - w && a[1] > h && !used.some(u => Math.abs(u[0] - a[0]) < u[2] + w && Math.abs(u[1] - a[1]) < h) ? (used.push([...a, w]), a) : null, off = 0.3 * view.d / 60, mess = $('m0').checked;
-      const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; put(tags[i], only ? null : free(project(p.x, ground(p.x, p.z) + off, p.z), tags[i]._w, 32)); };
-      const many = Math.min(resorts.length, Math.round(24 * Math.max(1, 850 / view.d) ** 1.5)); one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); for (let i = 0; i < resorts.length; i++) if (i !== sel) { if (i < many) one(i); else put(tags[i], null); }
+      const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; const q = only ? null : project(p.x, ground(p.x, p.z) + off, p.z), w = tags[i]._w; let a = free(q, w, 32); if (!a && q && famous.includes(i)) for (const [dx, dy] of [[0, 33], [w, 0], [-w, 0], [w, 33], [-w, 33], [0, -33]]) if (a = free([q[0] + dx, q[1] + dy], w, 32)) break; put(tags[i], a); };
+      const near = view.d < wide * 0.72, many = near ? Math.min(resorts.length, Math.round(24 * Math.max(1, 850 / view.d) ** 1.5)) : famous.length; one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); prio.forEach((i, k) => { if (i !== sel) { if (k < many) one(i); else put(tags[i], null); } });
+      const least = view.d < 45 ? 5000 : view.d < 90 ? 12000 : view.d < 200 ? 40000 : 1e9; let room = 12; for (const o of places) { const a = room && o.pop >= least && !only ? free(project(o.x, ground(o.x, o.z), o.z), (o._w ||= o.e.offsetWidth / 2 + 6), 24) : null; put(o.e, a); if (a) room--; }
       put($('tip'), pick ? project(pick.x, ground(pick.x, pick.z3), pick.z3) : null);
     }
     // Zu langsam? Dann erst weniger scharf, dann weniger Flocken. Ausreißer und Hintergrund zählen nicht.
@@ -372,11 +405,11 @@
       cam.near = clamp(d * 0.01, 0.05, 4); cam.far = Math.max(WX * 6, 400); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       if (now - lodAt > 250) { lodAt = now; lod(); } R.render(scene, cam); labels();
     }
-    const nowT = (Date.now() - t0) / 36e5, stale = nowT > TT; $('slider').max = TT; build(); const linked = () => { try { return slugs.indexOf(decodeURIComponent(location.hash.slice(1))); } catch (e) { return -1; } }; sel = Math.max(0, linked()); Object.assign(goal, homeView()); limit(goal); Object.assign(view, goal);
+    const nowT = (Date.now() - t0) / 36e5, stale = nowT > TT; $('slider').max = TT; build(); const linked = () => { try { return slugs.indexOf(decodeURIComponent(location.hash.slice(1))); } catch (e) { return -1; } }; sel = linked(); if (sel < 0) sel = famous[0]; Object.assign(goal, homeView()); limit(goal); wide = goal.d; Object.assign(view, goal);
     function fill() { const run = new Date(st.run); $('stamp').textContent = `Modelllauf ${day(run)}, ${clock(run)}` + (Date.now() > t0 + TT * 36e5 ? ' (abgelaufen)' : '') + (st.now ? `, Kurzfrist ${clock(new Date(st.now))}` : ''); $('from').textContent = `Schneehöhe geschätzt aus Messungen, Neuschnee ab ${day(dateAt(0))}, ${clock(dateAt(0))}`; } fill();
     if (st.dcheck) $('dcheck').textContent = `In den Bergen liegt die geschätzte Schneehöhe an ${fmt(st.dcheck.n)} ausgelassenen Stationen im Mittel ${st.dcheck.mae} cm daneben.`;
     if (st.check) $('check').textContent = `Temperatur: ${st.check.n} Messstationen zum Start dieses Laufs, mittlere Abweichung ${fmt(st.check.mae, 1)} °C. ` + (st.check.used ? `Mit Messwerten korrigiert sind es an ausgelassenen Stationen noch ${fmt(st.check.cv, 1)} °C. Die Korrektur klingt über etwa einen Tag ab.` : 'Eine Korrektur mit Messwerten hätte nichts verbessert und wurde nicht angewendet.');
-    setTime(stale ? 0 : clamp(nowT, 0, TT)); bars(); setPlay(); setTimeout(used, 12000); if (linked() >= 0) fly(sel); addEventListener('hashchange', () => { const i = linked(); if (i >= 0 && i !== sel) choose(i, true); });
+    setTime(stale ? 0 : clamp(nowT, 0, TT)); bars(); setPlay(); setTimeout(used, 12000); streets(); if (linked() >= 0) fly(sel); addEventListener('hashchange', () => { const i = linked(); if (i >= 0 && i !== sel) choose(i, true); });
     $('share').onclick = async () => { const u = location.href.split('#')[0].split('?')[0] + '#' + slugs[sel], tell = x => { $('share').textContent = x; setTimeout(() => { $('share').textContent = 'Link teilen'; }, 2500); }; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: resorts[sel].name + ': Schneehöhe', url: u }); else { await navigator.clipboard.writeText(u); tell('Link kopiert'); } } catch (e) { if (e.name !== 'AbortError') tell('Kopieren nicht möglich'); } }; $('load').hidden = true;
     window.__t = { inside, toXZ, tick, setTime, choose, values, lod, home, fly, cam, view, goal, crew, hit, project, U, tiles, frames, shown: () => shown, resorts: () => resorts, stop: () => R.setAnimationLoop(null), busy: () => loading + [...frames.values()].filter(f => f.busy).length };
     R.setAnimationLoop(n => tick(n));
