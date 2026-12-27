@@ -85,6 +85,7 @@ def test_encoding():
     assert (abs(common.dec_sqrt(common.enc_sqrt(v, 400.), 400.) - v) < .02 + v * .06).all()
     h = np.array([[-5., 0, 812.3, 4808.]])
     assert np.allclose(common.dec_height(common.enc_height(h)), h, atol=.07)
+    assert np.allclose(common.dec_wave(common.enc_wave(h, 1.0), 1.0), h, atol=.51)
 
 
 def test_grid_hits_known_cells():

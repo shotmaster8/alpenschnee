@@ -11,7 +11,7 @@ import numpy as np
 import requests
 
 from . import correct, depth, nowcast, snow
-from .common import CM_MAX, DLAT, DLON, MM_MAX, dump, enc_sqrt, grid, save_png
+from .common import CM_MAX, DLAT, DLON, MM_MAX, dump, enc_sqrt, grid, rim_mask, save_webp
 
 API = os.environ.get("GEOSPHERE_URL", "https://dataset.api.hub.geosphere.at/v1")
 SET = "nwp-v2-1h-1km"
@@ -152,11 +152,17 @@ def half(v):
     return (v[..., ::2, ::2] + v[..., 1::2, ::2] + v[..., ::2, 1::2] + v[..., 1::2, 1::2]) / 4
 
 
+def clip_rim(v):
+    """Außerhalb des Alpenumrisses null: unsichtbar, spart aber die Hälfte der Dateigröße."""
+    la, lo = grid()
+    return np.where(rim_mask(*v.shape[:2], 6, (lo[0] - DLON / 2, lo[-1] + DLON / 2, la[-1] - DLAT / 2, la[0] + DLAT / 2))[..., None], v, 0).astype(np.uint8)
+
+
 def write_frame(out, k, cm, tp, line, T):
-    save_png(out / f"s{k:02d}.png", np.dstack([enc_sqrt(c, CM_MAX) for c in cm]))
+    save_webp(out / f"s{k:02d}.webp", clip_rim(np.dstack([enc_sqrt(c, CM_MAX) for c in cm])))
     top = np.dstack([enc_sqrt(half(tp), MM_MAX), np.round(half(line) / 20).astype(np.uint8), np.zeros(half(tp).shape, np.uint8)])
     low = np.dstack([np.round((np.clip(half(t), -45, 40) + 45) * 3).astype(np.uint8) for t in T])
-    save_png(out / f"w{k:02d}.png", np.vstack([top, low]))
+    save_webp(out / f"w{k:02d}.webp", np.vstack([clip_rim(top), clip_rim(low)]))
 
 
 def render(out, z, hours, run, times, resorts, stations=(), nc=None):
@@ -202,7 +208,7 @@ def render(out, z, hours, run, times, resorts, stations=(), nc=None):
     print("Schneehöhe an ausgelassenen Stationen:", lay.error)
     if lay.ok:                                         # gemessene Schneehöhe, auf das Gelände übertragen
         f, trust = lay.field(z, snow.LEVELS)
-        save_png(out / "depth.png", np.vstack([np.dstack([enc_sqrt(half(v), CM_MAX) for v in f]), np.repeat(np.round(half(trust) * 255).astype(np.uint8)[..., None], 3, 2)]))
+        save_webp(out / "depth.webp", np.vstack([clip_rim(np.dstack([enc_sqrt(half(v), CM_MAX) for v in f])), clip_rim(np.repeat(np.round(half(trust) * 255).astype(np.uint8)[..., None], 3, 2))]))
     known = lay.points(np.array([p[0][0] for p in pts[:n]]), np.array([p[0][1] for p in pts[:n]]), np.array([p[1] for p in pts[:n]], float))
     dump(out / "resorts.json", [{**r, "s": [ser(2 * i), ser(2 * i + 1)], "d": [known[2 * i][0], known[2 * i + 1][0]], "near": known[2 * i][1]} for i, r in enumerate(resorts) if not lay.ok or known[2 * i][0] is not None])
     dump(out / "pred.json", dict(run=run.isoformat(), start=times[0].isoformat(), st={s["id"]: ser(n + i)["c"] for i, s in enumerate(stations)}))

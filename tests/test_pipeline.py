@@ -137,7 +137,8 @@ def test_fetch_any_layout(srv, small, asc, order, monkeypatch):
         assert np.allclose(got[k][2], truth(k, yy, xx)[1], atol=1e-3)
 
 
-def test_full_run(srv, small, tmp_path):
+def test_full_run(srv, small, tmp_path, monkeypatch):
+    monkeypatch.setattr(forecast, "rim_mask", lambda h, w, *_: np.ones((h, w), bool))      # Testgebiet liegt neben den Alpen
     yy, xx = np.meshgrid(*small, indexing="ij")
     z = truth(0, yy, xx)[0]
     res = [dict(name="Test", km=1, t=[float(small[0][20]), float(small[1][20]), 2100], b=[float(small[0][22]), float(small[1][21]), 900])]
@@ -150,10 +151,10 @@ def test_full_run(srv, small, tmp_path):
     a = json.loads((tmp_path / "resorts.json").read_text())[0]["s"]
     assert a[0]["c"][20] > a[1]["c"][20] >= 0 and a[0]["c"][0] == 0 and len(a[0]["c"]) == 31
     # Bilder ergeben dieselben Werte wie die Tabelle
-    im = common.dec_sqrt(np.asarray(Image.open(tmp_path / "s20.png")), common.CM_MAX)
+    im = common.dec_sqrt(np.asarray(Image.open(tmp_path / "s20.webp")), common.CM_MAX)
     v = snow.at_height(im[20, 20], 2100 - z[20, 20])
     assert abs(v - a[0]["c"][20]) < 1 + .05 * v
-    w = np.asarray(Image.open(tmp_path / "w05.png"))
+    w = np.asarray(Image.open(tmp_path / "w05.webp"))
     assert w.shape == (46, 30, 3) and w[:23, :, 0].min() > 0
 
     # Archiv und Bewertung nach 24 h

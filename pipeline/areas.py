@@ -83,7 +83,7 @@ def collect(areas, lifts):
         find = list(dict.fromkeys(x for q in en for x in (q.get("locality"), q.get("region")) if x))[:12]
         land = list(dict.fromkeys(q["iso3166_1Alpha2"] for q in pl))
         pos = lambda e: [round(e[1], 4), round(e[0], 4), round(e[2])]
-        r.append(dict(id=i[:10], name=a["p"]["name"], short=short(a["p"]["name"]), land=land, find=" ".join(find + a["group"]), km=round(a["km"], 1), lifts=len(a["lifts"]), t=pos(a["t"]), b=pos(a["b"])))
+        r.append(dict(id=i[:10], name=a["p"]["name"], short=short(a["p"]["name"]), land=land, find=" ".join(find + a["group"]), km=round(a["km"], 1), lifts=len(a["lifts"]), t=pos(a["t"]), b=pos(a["b"]), **({"web": w} if (w := next((x for x in a["p"].get("websites") or [] if str(x).startswith("http")), None)) else {})))
     r.sort(key=lambda x: (-x["km"], -x["lifts"], x["name"]))
     return r, len(drop)
 
@@ -94,7 +94,7 @@ def heights(terrain, meta):
     tw, th = meta["tw"], meta["th"]
     H = np.zeros((meta["rows"] * th, meta["cols"] * tw), np.float32)
     for r, c in meta["tiles"]:
-        H[r * th:(r + 1) * th, c * tw:(c + 1) * tw] = dec_height(np.asarray(Image.open(terrain / f"t_{r}_{c}.png")))[1:-1, 1:-1]
+        H[r * th:(r + 1) * th, c * tw:(c + 1) * tw] = dec_height(np.asarray(Image.open(terrain / "full" / f"t_{r}_{c}.png")))[1:-1, 1:-1]
     return H
 
 
