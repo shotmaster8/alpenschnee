@@ -113,9 +113,9 @@
         else c=mix(vec3(dot(c,vec3(.33)))*1.1+.07,pow(ramp(cm),vec3(1.7)),smoothstep(.3,1.,cm)*smoothstep(.2,2.,vE));
         float glow=0.;if(uRk>0.){vec4 r=texture2D(uR,vT);float m=vD/uPx;
           vec2 d=(1.-vec2(r.r,r.a))*uRk,hw=vec2(max(.050,1.7*m),max(.034,1.15*m)),aa=max(vec2(fwidth(d.x),fwidth(d.y))*.8,vec2(.004));
-          vec2 lim=step(d,vec2(uRk*.93)),in_=(1.-smoothstep(hw-aa,hw+aa,d))*lim,ca=(1.-smoothstep(hw*1.6-aa,hw*1.6+aa,d))*lim;
+          vec2 lim=step(d,vec2(uRk*.93)),in_=(1.-smoothstep(hw-aa,hw+aa,d))*lim,cw=max(hw*1.6,hw+m*1.3),ca=(1.-smoothstep(cw-aa,cw+aa,d))*lim;
           vec2 a=vec2(mix(.95,.6,smoothstep(150.,700.,vD)),.9*(1.-smoothstep(70.,190.,vD)));
-          c=mix(c,vec3(.035,.045,.06),ca.y*a.y*.75);c=mix(c,vec3(.80,.78,.72),in_.y*a.y);
+          c=mix(c,vec3(.035,.045,.06),ca.y*a.y*.75);c=mix(c,vec3(.86,.70,.40),in_.y*a.y);
           c=mix(c,vec3(.035,.045,.06),ca.x*a.x*.8);c=mix(c,vec3(1.,.66,.18),in_.x*a.x);glow=in_.x*a.x*.16+in_.y*a.y*.08;}
         vec3 en=normalize(vec3(n.x*uEx,n.y,n.z*uEx));float l=max(dot(en,uSun),0.);float lift=vE*.001-texture2D(uB,vU).r,ao=clamp(.90+lift*.42,.56,1.16);vec3 col=c*ao*(uAmb*(.40+.60*en.y)+uSunC*l*l*1.28);
         col+=vec3(1.,.72,.34)*glow;
@@ -384,8 +384,10 @@
     function labels() {
       const used = [], free = (a, w, h) => a && a[0] > w && a[0] < vw - w && a[1] > h && !used.some(u => Math.abs(u[0] - a[0]) < u[2] + w && Math.abs(u[1] - a[1]) < h) ? (used.push([...a, w]), a) : null, off = 0.3 * view.d / 60, mess = $('m0').checked;
       const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; const q = only ? null : project(p.x, ground(p.x, p.z) + off, p.z), w = tags[i]._w; let a = free(q, w, 32); if (!a && q && famous.includes(i)) for (const [dx, dy] of [[0, 33], [w, 0], [-w, 0], [w, 33], [-w, 33], [0, -33]]) if (a = free([q[0] + dx, q[1] + dy], w, 32)) break; put(tags[i], a); };
-      const near = view.d < wide * 0.72, many = near ? Math.min(resorts.length, Math.round(24 * Math.max(1, 850 / view.d) ** 1.5)) : famous.length; one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); prio.forEach((i, k) => { if (i !== sel) { if (k < many) one(i); else put(tags[i], null); } });
-      const least = view.d < 45 ? 5000 : view.d < 90 ? 12000 : view.d < 200 ? 40000 : 1e9; let room = 12; for (const o of places) { const a = room && o.pop >= least && !only ? free(project(o.x, ground(o.x, o.z), o.z), (o._w ||= o.e.offsetWidth / 2 + 6), 24) : null; put(o.e, a); if (a) room--; }
+      const near = view.d < wide * 0.72, many = near ? Math.min(resorts.length, Math.round(24 * Math.max(1, 850 / view.d) ** 1.5)) : famous.length; one(sel); if (mess) stat.forEach((s, k) => put(dots[k], free(project(s.x, ground(s.x, s.z) + off * 0.4, s.z), 28, 25))); else dots.forEach(d => put(d, null)); const least = view.d < 45 ? 5000 : view.d < 90 ? 12000 : view.d < 200 ? 40000 : 1e9; let room = 12;
+      const some = big => { for (const o of places) if (o.pop >= 40000 === big) { const a = room && o.pop >= least && !only ? free(project(o.x, ground(o.x, o.z), o.z), (o._w ||= o.e.offsetWidth / 2 + 6), 24) : null; put(o.e, a); if (a) room--; } };
+      const row = (from, to) => { for (let k = from; k < to; k++) { const i = prio[k]; if (i !== sel) { if (k < many) one(i); else put(tags[i], null); } } };
+      row(0, famous.length); some(true); row(famous.length, prio.length); some(false);
       put($('tip'), pick ? project(pick.x, ground(pick.x, pick.z3), pick.z3) : null);
     }
     // Zu langsam? Dann erst weniger scharf, dann weniger Flocken. Ausreißer und Hintergrund zählen nicht.
