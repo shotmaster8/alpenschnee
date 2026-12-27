@@ -72,8 +72,8 @@ jobs:
       - name: Prognose rechnen
         id: calc
         run: |
-          before=$(ls model 2>/dev/null | head -1 | cut -c1-10)
-          mkdir -p _site/data
+          mkdir -p _site/data model
+          before=$(ls model | head -1 | cut -c1-10)
           python -m pipeline.forecast terrain model _site/data live
           run=$(ls model | head -1 | cut -c1-10)
           echo "run=$run" >> "$GITHUB_OUTPUT"
