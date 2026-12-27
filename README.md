@@ -1,4 +1,6 @@
-# Alpen Schneekarte
+# SnowyAlps
+
+**Live: https://snowyalps.com**
 
 3D-Karte der Alpen mit Neuschneeprognose, Schneefall, Regen, gemessenen Schneehöhen und kleinen Skifahrern als Deko. GitHub Actions hält sie aktuell, GitHub Pages zeigt sie an.
 

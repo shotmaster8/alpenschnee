@@ -2,12 +2,12 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Snowy Alps: Schneehöhe und Neuschnee auf der 3D-Karte</title>
+<title>SnowyAlps: Schneehöhe und Neuschnee auf der 3D-Karte</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#131d2e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23131d2e'/%3E%3Cpath d='M3 26 13 8l5 9 3-4 8 13z' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="description" content="Schneehöhe, Schneefall und Neuschnee der nächsten zwei Tage für über 280 Skigebiete auf einer 3D-Karte der Alpen. Kostenlos, stündlich neu.">
-<meta property="og:title" content="Snowy Alps">
+<meta property="og:title" content="SnowyAlps">
 <meta property="og:description" content="Wo liegt Schnee, wo schneit es gerade? 3D-Karte der Alpen, stündlich neu.">
 <meta property="og:type" content="website"><meta property="og:url" content="https://snowyalps.com/">
 <meta property="og:image" content="https://snowyalps.com/preview.jpg"><meta name="twitter:card" content="summary_large_image">
@@ -39,6 +39,7 @@ h1,h2,h3,p{margin:0}button,select,input{font:inherit;color:inherit;border-radius
 #modes{position:absolute;left:28px;bottom:22px;background:var(--base);width:330px}
 fieldset{border:0;margin:0;padding:0;display:flex}fieldset label{flex:auto;text-align:center;cursor:pointer}fieldset input{position:absolute;opacity:0;pointer-events:none}fieldset span{display:block;padding:9px 8px 6px;color:var(--soft);border-bottom:3px solid transparent;white-space:nowrap}fieldset :checked+span{color:#fff;font-weight:700;border-color:#fff}fieldset :focus-visible+span{outline:3px solid var(--lamp)}
 #scale{padding:10px 12px 8px;font-size:14px;color:var(--soft)}#steps{display:flex;height:14px}#steps i{flex:1}#ticks{display:flex;justify-content:space-between;color:#fff;font-weight:600;margin:3px 0 5px}#scale small{display:block;font-size:14px}
+#foot{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 12px;border-top:1px solid var(--line);font-size:14px}#foot a{padding:8px 0 6px;color:var(--soft)}#foot a:hover{color:#fff}
 #steps i:nth-child(1){background:#d6ecfa}#steps i:nth-child(2){background:#83bfeb}#steps i:nth-child(3){background:#3c87d2}#steps i:nth-child(4){background:#2f4aa8}#steps i:nth-child(5){background:#85215f}
 #nav{position:absolute;right:28px;bottom:22px;width:46px;background:var(--base)}#nav button{display:grid;place-items:center;width:46px;height:44px;font-size:26px;line-height:1}#nav button+button{border-top:1px solid var(--line)}#nav button:hover,#tools button:hover,#lang:hover{background-color:#22304a}#nav #how{height:auto;font-size:14px;font-weight:600;line-height:1.1;padding:7px 2px 6px;min-height:44px;hyphens:auto;overflow-wrap:anywhere}
 #dock{position:fixed;left:0;right:0;bottom:0;height:var(--dock);background:var(--base);border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(250px,23%) auto minmax(0,1fr);gap:0 26px;padding:0 28px;align-items:center;z-index:6}
@@ -79,10 +80,10 @@ dialog{border:0;background:#fff;color:#131d2e;color-scheme:light;max-width:640px
 <main id="stage">
   <canvas id="map" data-a="map"></canvas>
   <div id="towns" aria-hidden="true"></div><div id="tags"></div><div id="tip" hidden></div>
-  <div id="top"><button id="home">Snowy Alps</button><h1 id="lead"><span id="leadt"></span></h1></div>
+  <div id="top"><button id="home">SnowyAlps</button><h1 id="lead"><span id="leadt"></span></h1></div>
   <div id="tools"><button id="lens" data-t="search" aria-expanded="false" aria-controls="panel">Skigebiet suchen</button><select id="lang" data-a="lang"><option value="de">DE</option><option value="en">EN</option><option value="fr">FR</option><option value="it">IT</option></select></div>
   <div id="modes"><fieldset><label><input type="radio" name="look" id="look2" value="2" checked><span data-t="m2">Schneehöhe</span></label><label><input type="radio" name="look" id="look1" value="1"><span data-t="m1">Neuschnee</span></label><label><input type="radio" name="look" id="look0" value="0"><span data-t="m0">Natürlich</span></label></fieldset>
-    <div id="scale"><div id="steps"><i></i><i></i><i></i><i></i><i></i></div><p id="ticks"></p><small id="gap" data-t="gap"></small><small data-t="line"></small></div></div>
+    <div id="scale"><div id="steps"><i></i><i></i><i></i><i></i><i></i></div><p id="ticks"></p><small id="gap" data-t="gap"></small><small data-t="line"></small></div><nav id="foot"><a href="https://www.tiktok.com/@snowyalps.com" target="_blank" rel="noopener">TikTok</a></nav></div>
   <div id="nav"><button id="plus" data-a="in">+</button><button id="minus" data-a="out">−</button><button id="north" data-a="north"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 1l5 11H7z" fill="#ff6a4d"/><path d="M12 23l5-11H7z" fill="#dfe6ee"/></svg></button><button id="how" data-t="how">Wie genau?</button></div>
   <p id="load" role="status">Gelände wird geladen …</p>
 </main>

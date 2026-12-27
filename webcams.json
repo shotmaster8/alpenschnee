@@ -1,1 +1,6 @@
-{}
+{
+ "^St\\. Anton": "https://www.skiarlberg.at/de/live-infos/webcams",
+ "^(Courchevel|M.ribel|Val Thorens|Les M.nuires)": "https://www.les3vallees.com/fr/live/webcams",
+ "^Grindelwald - Wengen": "https://www.jungfrau.ch/de-ch/live/webcams/",
+ "^(Ch.serrugg|Toggenburg.*Ch.serrugg)": "https://www.chaeserrugg.ch/de/webcam/"
+}
