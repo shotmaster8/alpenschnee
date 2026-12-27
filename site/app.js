@@ -174,16 +174,16 @@
 
     let flakes;
     /* ---------- Niederschlag rund um den Blickpunkt ---------- */
-    { const n = small ? 9000 : 22000, p = new Float32Array(n * 3), r = new Float32Array(n); for (let i = 0; i < n; i++) { p.set([Math.random(), Math.random(), Math.random()], i * 3); r[i] = Math.random(); }
+    { const n = small ? 13000 : 22000, p = new Float32Array(n * 3), r = new Float32Array(n); for (let i = 0; i < n; i++) { p.set([Math.random(), Math.random(), Math.random()], i * 3); r[i] = Math.random(); }
       const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(p, 3)); g.setAttribute('r', new T3.BufferAttribute(r, 1));
       const m = new T3.Points(g, new T3.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U,
         vertexShader: `attribute float r;uniform sampler2D uH,uE;uniform float uTime,uPx,uL,uEx;uniform vec2 uC;varying float vR,vA;${FIELD}
         void main(){vec2 w2=uC+(fract(position.xy-uC/uL)-.5)*uL,u=w2/${WX_}+.5;vec2 f=weather(u);float gr=texture2D(uH,u).r,wet=step(gr,f.g);
           float k=fract(position.z+uTime*mix(.10,.32,wet)*(.8+.4*r)),y=mix(max(5.2,gr+1.),gr,k);vR=step(y,f.g);
-          float in_=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.),on=in_*step(0.,texture2D(uE,u).r)*step(.03,f.r)*step(r,mix(.03,.62,pow(clamp(f.r/3.,0.,1.),.85))),z=uL/75.,hv=smoothstep(.35,2.2,f.r);
+          float in_=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.),on=in_*step(0.,texture2D(uE,u).r)*step(.03,f.r)*step(r,1.-exp(-f.r*mix(.8,1.7,smoothstep(75.,300.,uL)))),z=uL/75.,hv=smoothstep(.35,2.2,f.r);
           vec3 w=vec3(w2.x,y*uEx,w2.y);w.xz+=(1.-vR)*.35*z*vec2(sin(uTime*.9+r*40.),cos(uTime*.7+r*60.));
-          vec4 p=modelViewMatrix*vec4(w,1.);vA=on*smoothstep(0.,.12,k)*smoothstep(1.,.96,k)*mix(.62,1.,hv);float away=smoothstep(60.,500.,-p.z);
-          gl_PointSize=vA<.01?0.:clamp(uPx*z*mix(mix(.22,.60,hv)+.2*r,mix(.55,1.,hv),vR)*(1.+.9*away)/-p.z,mix(mix(2.,3.6,hv),6.,vR),mix(mix(7.,16.,hv),34.,vR));gl_Position=projectionMatrix*p;}`,
+          vec4 p=modelViewMatrix*vec4(w,1.);vA=on*smoothstep(0.,.12,k)*smoothstep(1.,.96,k)*mix(.8,1.,hv);float away=smoothstep(60.,500.,-p.z);
+          gl_PointSize=vA<.01?0.:clamp(uPx*z*mix(mix(.30,.44,hv)+.22*r,mix(.6,.95,hv),vR)*(1.+.9*away)/-p.z,mix(mix(3.,3.7,hv),6.,vR),mix(mix(9.,14.,hv),34.,vR));gl_Position=projectionMatrix*p;}`,
         fragmentShader: `varying float vR,vA;void main(){if(vA<.01)discard;vec2 d=gl_PointCoord-.5;float s=smoothstep(.5,.15,length(d)),q=smoothstep(.09,.02,abs(d.x+d.y*.06))*smoothstep(.5,.3,abs(d.y));float core=smoothstep(.34,.2,length(d));gl_FragColor=vec4(mix(mix(vec3(.30,.42,.56),vec3(1.),core),vec3(.20,.50,.92),vR),vA*mix(max(core,s*.45),q*.95,vR));}` }));
       m.frustumCulled = false; m.renderOrder = 3; scene.add(m); flakes = [g, n]; }
 
@@ -413,7 +413,7 @@
     // Zu langsam? Dann erst weniger scharf, dann weniger Flocken. Ausreißer und Hintergrund zählen nicht.
     const pace = []; let thin = 1;
     function ease(ms) { if (document.hidden || ms > 250 || loading || playing) { pace.length = 0; return; } pace.push(ms); if (pace.length < 45) return; const mid = pace.sort((a, b) => a - b)[22]; pace.length = 0; if (mid < 27) return;
-      if (sharp > Math.min(1, devicePixelRatio) + 0.01) { sharp = Math.max(Math.min(1, devicePixelRatio), sharp * 0.8); R.setPixelRatio(sharp); vw = 0; } else if (thin > 0.4) { thin *= 0.7; flakes[0].setDrawRange(0, Math.round(flakes[1] * thin)); } }
+      if (sharp > Math.min(1, devicePixelRatio) + 0.01) { sharp = Math.max(Math.min(1, devicePixelRatio), sharp * 0.8); R.setPixelRatio(sharp); vw = 0; } else if (thin > 0.6) { thin *= 0.7; flakes[0].setDrawRange(0, Math.round(flakes[1] * thin)); } }
     /* ---------- Städte leuchten in der Nacht ---------- */
     function lamps() {
       const p = [], q = []; for (const o of places) { p.push(o.x, groundKm(o.x, o.z) + 0.1, o.z); q.push(3 + Math.sqrt(o.pop / 1000) * 0.75); }
