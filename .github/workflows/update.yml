@@ -140,7 +140,8 @@ jobs:
           python -m pipeline.legal _site
           sed -i -E "s/(app|text)\.js\"/\1.js?v=${GITHUB_SHA::8}\"/g" _site/index.html   # neuer Code kommt sofort an
           mkdir _site/terrain _site/live
-          cp terrain/*.webp terrain/meta.json _site/terrain/
+          cp terrain/*.webp _site/terrain/
+          jq -c --arg v "$(cat terrain/t_*.webp terrain/n_*.webp | sha1sum | cut -c1-8)" '. + {v: $v}' terrain/meta.json > _site/terrain/meta.json   # Kennung, damit Browser Kacheln ohne Nachfrage behalten
           if [ -f live/stations.json ]; then cp live/stations.json _site/live/; fi
           if [ -f areas/webcams.json ]; then cp areas/webcams.json _site/terrain/; fi
           if [ -f roads/roads.json ]; then cp roads/roads.json _site/terrain/; fi

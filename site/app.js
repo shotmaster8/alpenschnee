@@ -52,16 +52,43 @@
     let shown = [null, null], t = 0;
 
     /* ---------- Straßen: Abstand zur nächsten Straße als Textur, damit sie auf dem Hang liegen und in jedem Abstand scharf sind ---------- */
-    let lanes = [], places = [];                      // [Klasse, x0, z0, x1, z1] in km
-    function roadTex(x0, z0, sx, sz, w, reach, all) { // R: Autobahn, A: Bundesstraße; 255 = auf der Straße, 0 = weiter weg als reach km
-      const h = Math.max(1, Math.round(w * sz / sx)), a = new Uint8Array(w * h * 4), px = w / sx, pz = h / sz;
-      for (const [c, ax, az, bx, bz] of lanes) {
-        if (c > 1 && !all || Math.max(ax, bx) < x0 - reach || Math.min(ax, bx) > x0 + sx + reach || Math.max(az, bz) < z0 - reach || Math.min(az, bz) > z0 + sz + reach) continue;
-        const i0 = clamp(Math.floor((Math.min(ax, bx) - reach - x0) * px), 0, w - 1), i1 = clamp(Math.ceil((Math.max(ax, bx) + reach - x0) * px), 0, w - 1), j0 = clamp(Math.floor((Math.min(az, bz) - reach - z0) * pz), 0, h - 1), j1 = clamp(Math.ceil((Math.max(az, bz) + reach - z0) * pz), 0, h - 1), ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-9, k = c > 1 ? 3 : 0;
-        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const X = x0 + (i + .5) / px - ax, Z = z0 + (j + .5) / pz - az, q = clamp((X * ex + Z * ez) / L, 0, 1), d = Math.hypot(X - q * ex, Z - q * ez), v = 255 * (1 - d / reach), o = (j * w + i) * 4 + k; if (v > a[o]) a[o] = v; }
+    let lanes = false, places = [];
+    // Rechnet Geländestücke und Straßen im Hintergrund, damit das Bild beim Zoomen nicht stockt. Läuft als Worker; ohne Worker im Hauptfaden.
+    function helper() {
+      const clamp = (v, a, b) => Math.min(b, Math.max(a, v)); let lanes = [], cv = null; // [Klasse, x0, z0, x1, z1] in km
+      function road(x0, z0, sx, sz, w, reach, all) { // R: Autobahn, A: Bundesstraße; 255 = auf der Straße, 0 = weiter weg als reach km
+        const h = Math.max(1, Math.round(w * sz / sx)), a = new Uint8Array(w * h * 4), px = w / sx, pz = h / sz;
+        for (const [c, ax, az, bx, bz] of lanes) {
+          if (c > 1 && !all || Math.max(ax, bx) < x0 - reach || Math.min(ax, bx) > x0 + sx + reach || Math.max(az, bz) < z0 - reach || Math.min(az, bz) > z0 + sz + reach) continue;
+          const i0 = clamp(Math.floor((Math.min(ax, bx) - reach - x0) * px), 0, w - 1), i1 = clamp(Math.ceil((Math.max(ax, bx) + reach - x0) * px), 0, w - 1), j0 = clamp(Math.floor((Math.min(az, bz) - reach - z0) * pz), 0, h - 1), j1 = clamp(Math.ceil((Math.max(az, bz) + reach - z0) * pz), 0, h - 1), ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-9, k = c > 1 ? 3 : 0;
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const X = x0 + (i + .5) / px - ax, Z = z0 + (j + .5) / pz - az, q = clamp((X * ex + Z * ez) / L, 0, 1), dx = X - q * ex, dz = Z - q * ez, D = dx * dx + dz * dz; if (D >= reach * reach) continue; const v = 255 * (1 - Math.sqrt(D) / reach), o = (j * w + i) * 4 + k; if (v > a[o]) a[o] = v; }
+        }
+        return { a, w, h };
       }
-      const x = new T3.DataTexture(a, w, h, T3.RGBAFormat); x.minFilter = x.magFilter = T3.LinearFilter; x.needsUpdate = true; return x;
+      const bitmap = b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      async function tile({ t, n, x0, z0, sx, sz, skirt, w: rw, reach }) {
+        const [m, s] = await Promise.all([bitmap(t), bitmap(n)]), w = m.width, h = m.height, sh = s.height / 2, half = Promise.all([0, sh].map(y => createImageBitmap(s, 0, y, s.width, sh)));
+        if (!cv) cv = (typeof document === 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })).getContext('2d', { willReadFrequently: true });
+        if (cv.canvas.width !== w || cv.canvas.height !== h) { cv.canvas.width = w; cv.canvas.height = h; }
+        cv.drawImage(m, 0, 0); m.close(); const p = cv.getImageData(0, 0, w, h).data, G = new Float32Array(w * h), rim = 2 * (w + h) - 4, P = new Float32Array((w * h + rim) * 3);
+        for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { const u = p[o * 4], l = p[o * 4 + 1]; G[o] = (u * 256 + (u & 1 ? 255 - l : l) - 100) / 1000; P[o * 3] = x0 + i / (w - 1) * sx; P[o * 3 + 1] = G[o]; P[o * 3 + 2] = z0 + j / (h - 1) * sz; }
+        let k = w * h * 3; const put = a => { P[k++] = P[a * 3]; P[k++] = G[a] - skirt; P[k++] = P[a * 3 + 2]; };
+        for (let i = 0; i < w; i++) put(i); for (let j = 1; j < h; j++) put(j * w + w - 1); for (let i = w - 2; i >= 0; i--) put((h - 1) * w + i); for (let j = h - 2; j > 0; j--) put(j * w);
+        const [nx, nz] = await half; s.close(); return { G, P, w, h, nx, nz, road: lanes.length ? road(x0, z0, sx, sz, rw, reach, true) : null };
+      }
+      return { lanes: l => { lanes = l; return 1; }, road: j => road(j.x0, j.z0, j.sx, j.sz, j.w, j.reach, j.all), tile };
     }
+    const team = (() => { // zwei Helfer; jeder Auftrag geht an den mit der kürzesten Schlange
+      const here = helper(), run = async (k, d) => here[k](d); let ws = [], wait = new Map(), id = 0;
+      const lost = () => { ws.forEach(o => o.w.terminate()); ws = []; const l = [...wait.values()]; wait.clear(); for (const o of l) run(o.k, o.d).then(o.ok, o.no); };
+      try {
+        if (typeof OffscreenCanvas === 'undefined') throw 0; new OffscreenCanvas(1, 1).getContext('2d').getImageData(0, 0, 1, 1);
+        const u = URL.createObjectURL(new Blob([`const H=(${helper})();onmessage=async({data:{id,k,d}})=>{try{const r=await H[k](d),b=[];if(r.G)b.push(r.G.buffer,r.P.buffer,r.nx,r.nz);const q=r.road||r;if(q.a)b.push(q.a.buffer);postMessage({id,r},b)}catch(e){postMessage({id,e:String(e)})}}`], { type: 'text/javascript' }));
+        ws = [0, 1].map(() => { const o = { w: new Worker(u), n: 0 }; o.w.onerror = lost; o.w.onmessage = ({ data: { id, r, e } }) => { const j = wait.get(id); if (!j) return; wait.delete(id); o.n--; e ? run(j.k, j.d).then(j.ok, j.no) : j.ok(r); }; return o; });
+      } catch (e) { ws = []; }
+      const one = (o, k, d) => new Promise((ok, no) => { wait.set(++id, { k, d, ok, no }); o.n++; o.w.postMessage({ id, k, d }); });
+      return { all: (k, d) => { run(k, d); return Promise.all(ws.map(o => one(o, k, d))); }, ask: (k, d) => ws.length ? one(ws.reduce((a, b) => b.n < a.n ? b : a), k, d) : run(k, d) }; })();
+    const roadMap = ({ a, w, h }) => { const x = new T3.DataTexture(a, w, h, T3.RGBAFormat); x.minFilter = x.magFilter = T3.LinearFilter; x.needsUpdate = true; return x; };
 
     /* ---------- Szene ---------- */
     const R = new T3.WebGLRenderer({ canvas: $('map'), antialias: true, powerPreference: 'high-performance' }); let sharp = Math.min(devicePixelRatio, small ? 1.6 : 2); R.setPixelRatio(sharp);
@@ -71,7 +98,7 @@
     const NEAR = 2.1, FAR = 7;                      // Überhöhung nah und fern
     const pmax = d => mix(1.42, 1.15, smooth(60, 600, d));
     const homeView = () => { const as = (STAGE.clientWidth || 1) / (STAGE.clientHeight || 1); const [x, z] = toXZ(as < 1 ? 46.42 : 46.45, as < 1 ? 10.95 : 10.75); return { x, y: 0, z, d: as < 1 ? 400 : Math.max(400, 620 / as), a: 0, p: 0.74 }; };
-    const aim = v => { const s = Math.sin(v.p) * v.d; cam.position.set(v.x + s * Math.sin(v.a), v.y + Math.cos(v.p) * v.d, v.z + s * Math.cos(v.a)); cam.lookAt(v.x, v.y, v.z); cam.updateMatrixWorld(); };
+    const aim = (v, c = cam) => { const s = Math.sin(v.p) * v.d; c.position.set(v.x + s * Math.sin(v.a), v.y + Math.cos(v.p) * v.d, v.z + s * Math.cos(v.a)); c.lookAt(v.x, v.y, v.z); c.updateMatrixWorld(); };
     const limit = v => { v.d = clamp(v.d, DMIN, DMAX); v.p = clamp(v.p, PMIN, pmax(v.d)); v.x = clamp(v.x, -WX / 2, WX / 2); v.z = clamp(v.z, -WZ / 2, WZ / 2); };
     const half = T3.DataUtils.toHalfFloat, ONE = half(1);
     const halfTex = (H, w, h, k, nw, nh) => { const a = new Uint16Array(nw * nh * 4); for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const o = (j * nw + i) * 4; a[o] = half(H[Math.floor((j + 0.5) * h / nh) * w + Math.floor((i + 0.5) * w / nw)] * k); a[o + 3] = ONE; } const x = new T3.DataTexture(a, nw, nh, T3.RGBAFormat, T3.HalfFloatType); x.minFilter = x.magFilter = T3.LinearFilter; x.needsUpdate = true; return x; };
@@ -91,7 +118,7 @@
       vec3 wx(sampler2D s,vec2 u){vec2 q=u*uK.xy+uK.zw;q.y=clamp(q.y,.5/uHl,1.-.5/uHl)*.5;return texture2D(s,q).rgb;}
       vec2 weather(vec2 u){vec3 a=wx(uWa,u),b=wx(uWb,u);return vec2(mix(a.r*a.r,b.r*b.r,uMix)*uMm,mix(a.g,b.g,uMix)*5.1);}`; // mm/h und Schneefallgrenze in km
     const terrainMat = nT => new T3.ShaderMaterial({ uniforms: { ...U, uNx: { value: nT[0] }, uNz: { value: nT[1] }, uOver: { value: 0 }, uR: { value: blank }, uRk: { value: 0 } }, side: T3.DoubleSide,
-      vertexShader: `attribute vec2 mapUv;attribute float sk;uniform float uEx;varying float vS;varying vec2 vU,vT;varying float vE,vD;varying vec2 vP;void main(){vS=sk;vU=mapUv;vT=uv;vE=position.y*1000.;vP=position.xz;vec4 p=modelViewMatrix*vec4(position.x,position.y*uEx,position.z,1.);vD=-p.z;gl_Position=projectionMatrix*p;}`,
+      vertexShader: `attribute float sk;uniform float uEx;varying float vS;varying vec2 vU,vT;varying float vE,vD;varying vec2 vP;void main(){vS=sk;vU=position.xz/${WX_}+.5;vT=uv;vE=position.y*1000.;vP=position.xz;vec4 p=modelViewMatrix*vec4(position.x,position.y*uEx,position.z,1.);vD=-p.z;gl_Position=projectionMatrix*p;}`,
       fragmentShader: `precision highp float;varying vec2 vU,vT,vP;varying float vE,vD,vS;uniform sampler2D uNx,uNz,uMask,uB,uD,uE;uniform sampler2D uR;uniform float uHasD,uRk,uPx;uniform float uOver,uEx,uMode;uniform vec3 uSun,uSunC,uAmb,uSky;${FIELD}
       float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -138,7 +165,7 @@
       const ring = []; for (let i = 0; i < gx; i++) ring.push(i); for (let j = 1; j < gz; j++) ring.push(j * gx + gx - 1); for (let i = gx - 2; i >= 0; i--) ring.push((gz - 1) * gx + i); for (let j = gz - 2; j > 0; j--) ring.push(j * gx);
       ring.forEach((a, k) => put(gx * gz + k, Q[a * 2], Q[a * 2 + 1], skirt < 0 ? -0.5 : G[a] - skirt));
       if (!over_) ring.forEach((a, k) => { const n = (k + 1) % ring.length, c = gx * gz + k, d = gx * gz + n; I.push(a, ring[n], c, c, ring[n], d); });
-      const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(P, 3)); g.setAttribute('uv', new T3.BufferAttribute(Q, 2)); g.setAttribute('mapUv', new T3.BufferAttribute(M, 2)); g.setAttribute('sk', new T3.BufferAttribute(new Float32Array(nv).fill(1, gx * gz), 1)); g.setIndex(new T3.BufferAttribute(new Uint32Array(I), 1));
+      const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(P, 3)); g.setAttribute('uv', new T3.BufferAttribute(Q, 2)); g.setAttribute('sk', new T3.BufferAttribute(new Float32Array(nv).fill(1, gx * gz), 1)); g.setIndex(new T3.BufferAttribute(new Uint32Array(I), 1));
       const m = new T3.Mesh(g, terrainMat(bumps.map(grayTex))); m.material.uniforms.uOver.value = over_ ? 1 : 0;
       g.boundingSphere = new T3.Sphere(new T3.Vector3(x0 + sx / 2, 4, z0 + sz / 2), Math.hypot(sx, sz) / 2 + 20);
       return { m, G, gx, gz, x0, z0, sx, sz };
@@ -148,26 +175,44 @@
     { // Sockelwand entlang des Umrisses
       const V = [], pts = rim.flatMap((a, i) => { const b = rim[(i + 1) % rim.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (WX / 900))); return Array.from({ length: n }, (_, k) => [mix(a[0], b[0], k / n), mix(a[1], b[1], k / n)]); }), at = (x, z) => over.H[clamp(Math.floor((z / WZ + 0.5) * over.h), 0, over.h - 1) * over.w + clamp(Math.floor((x / WX + 0.5) * over.w), 0, over.w - 1)] / 1000, I = [], n = pts.length;
       pts.forEach(([x, z], i) => { V.push(x, Math.min(at(x, z), gridH(base, x, z)), z, x, -0.7, z); const a = i * 2, b = (i + 1) % n * 2; I.push(a, a + 1, b, b, a + 1, b + 1); });
-      const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(V, 3)); g.setAttribute('uv', new T3.Float32BufferAttribute(new Float32Array(n * 4), 2)); g.setAttribute('mapUv', new T3.Float32BufferAttribute(new Float32Array(n * 4), 2)); g.setAttribute('sk', new T3.Float32BufferAttribute(new Float32Array(n * 2).fill(1), 1)); g.setIndex(I);
+      const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(V, 3)); g.setAttribute('uv', new T3.Float32BufferAttribute(new Float32Array(n * 4), 2)); g.setAttribute('sk', new T3.Float32BufferAttribute(new Float32Array(n * 2).fill(1), 1)); g.setIndex(I);
       const m = new T3.Mesh(g, base.m.material); m.frustumCulled = false; scene.add(m); }
 
     /* ---------- Detailkacheln ---------- */
     const TX = WX / meta.cols, TZ = WZ / meta.rows, tiles = new Map(meta.tiles.filter(([r, c]) => inside(-WX / 2 + (c + .5) * TX, -WZ / 2 + (r + .5) * TZ) > -Math.hypot(TX, TZ) / 2).map(([r, c]) => [r * meta.cols + c, { r, c, id: r * meta.cols + c, x: -WX / 2 + c * TX, z: -WZ / 2 + r * TZ }])), MAXT = small ? 7 : 16;
-    let loading = 0;
-    const paint_ = (g, w, reach, all) => { const u = g.m.material.uniforms; if (!lanes.length || u.uRk.value) return; u.uR.value = roadTex(g.x0, g.z0, g.sx, g.sz, w, reach, all); u.uRk.value = reach; };
-    const pave = q => paint_(q.g, 512, 0.4, true);
-    async function loadTile(q) {
-      if (q.g || q.p) return q.p; loading++;
-      q.p = Promise.all([blob(`terrain/t_${q.r}_${q.c}.webp`).then(b => heights(b, 1)), blob(`terrain/n_${q.r}_${q.c}.webp`).then(shades)]).then(([h, n]) => { q.g = mesh(h, n, h.w, h.h, q.x, q.z, TX, TZ, 1.2, false); scene.add(q.g.m); pave(q); mask[q.id * 4] = 255; mT.needsUpdate = true; }).catch(e => { q.bad = (q.bad || 0) + 1; console.warn(e); }).finally(() => { q.p = null; loading--; });
-      return q.p;
+    let loading = 0, lodAt = 0;
+    const paint_ = async (g, w, reach, all) => { const u = g.m.material.uniforms; if (!lanes || u.uRk.value) return; const r = await team.ask('road', { x0: g.x0, z0: g.z0, sx: g.sx, sz: g.sz, w, reach, all }); if (g.gone || u.uRk.value) return; u.uR.value = roadMap(r); u.uRk.value = reach; };
+    const RW = 512, REACH = 0.4, pave = q => paint_(q.g, RW, REACH, true), nets = new Map();
+    function net(w, h) { // Dreiecke, Bildkoordinaten und Schürze sind für alle Kacheln gleich und liegen nur einmal im Speicher
+      const k = w * 1e4 + h; if (nets.has(k)) return nets.get(k); const n = w * h, ring = [], I = []; for (let i = 0; i < w; i++) ring.push(i); for (let j = 1; j < h; j++) ring.push(j * w + w - 1); for (let i = w - 2; i >= 0; i--) ring.push((h - 1) * w + i); for (let j = h - 2; j > 0; j--) ring.push(j * w);
+      const Q = new Float32Array((n + ring.length) * 2), put = (o, a) => { Q[o * 2] = a % w / (w - 1); Q[o * 2 + 1] = (a / w | 0) / (h - 1); }; for (let o = 0; o < n; o++) put(o, o); ring.forEach((a, i) => put(n + i, a));
+      for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i; I.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); } ring.forEach((a, i) => { const m = (i + 1) % ring.length; I.push(a, ring[m], n + i, n + i, ring[m], n + m); });
+      const r = { uv: new T3.BufferAttribute(Q, 2), sk: new T3.BufferAttribute(new Float32Array(n + ring.length).fill(1, n), 1), ix: new T3.BufferAttribute(new Uint32Array(I), 1) }; nets.set(k, r); return r;
     }
-    function freeTile(q) { scene.remove(q.g.m); q.g.m.geometry.dispose(); q.g.m.material.uniforms.uNx.value.dispose(); q.g.m.material.uniforms.uNz.value.dispose(); if (q.g.m.material.uniforms.uRk.value) q.g.m.material.uniforms.uR.value.dispose(); q.g.m.material.dispose(); q.g = null; mask[q.id * 4] = 0; mT.needsUpdate = true; }
+    const raw = new Map(), ver = meta.v ? '?v=' + meta.v : ''; // geladene, noch gepackte Kacheln: beim Zurückkommen sofort da
+    const pack = u => fetch(u, ver ? { cache: 'force-cache' } : {}).then(r => { if (!r.ok) throw Error(u + ' (' + r.status + ')'); return r.blob(); });
+    function fetchTile(q) { let b = raw.get(q.id); if (b) { raw.delete(q.id); raw.set(q.id, b); return b; } b = Promise.all(['t', 'n'].map(k => pack(`terrain/${k}_${q.r}_${q.c}.webp${ver}`))); b.catch(() => raw.delete(q.id)); raw.set(q.id, b); if (raw.size > (small ? 30 : 60)) raw.delete(raw.keys().next().value); return b; }
+    const ready = []; // fertig gerechnet; je Bild kommt höchstens eine Kachel auf die Grafikkarte
+    function loadTile(q) {
+      if (q.g || q.p) return q.p; loading++;
+      return q.p = fetchTile(q).then(([t, n]) => team.ask('tile', { t, n, x0: q.x, z0: q.z, sx: TX, sz: TZ, skirt: 1.2, w: RW, reach: REACH })).then(o => ready.push([q, o])).catch(e => { q.bad = (q.bad || 0) + 1; q.p = null; loading--; console.warn(e); });
+    }
+    function install() {
+      const l = ready.shift(); if (!l) return; const [q, o] = l; q.p = null; loading--; if (!q.want) { o.nx.close(); o.nz.close(); return; }
+      const N_ = net(o.w, o.h), g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(o.P, 3)); g.setAttribute('uv', N_.uv); g.setAttribute('sk', N_.sk); g.setIndex(N_.ix); g.boundingSphere = new T3.Sphere(new T3.Vector3(q.x + TX / 2, 4, q.z + TZ / 2), Math.hypot(TX, TZ) / 2 + 20);
+      const m = new T3.Mesh(g, terrainMat([o.nx, o.nz].map(grayTex))), u = m.material.uniforms; if (o.road) { u.uR.value = roadMap(o.road); u.uRk.value = REACH; }
+      q.g = { m, G: o.G, gx: o.w, gz: o.h, x0: q.x, z0: q.z, sx: TX, sz: TZ }; scene.add(m); mask[q.id * 4] = 255; mT.needsUpdate = true; if (!o.road) pave(q); lodAt = 0;
+    }
+    function freeTile(q) { const g = q.g, u = g.m.material.uniforms; g.gone = true; scene.remove(g.m); for (const k of ['uv', 'sk']) g.m.geometry.deleteAttribute(k); g.m.geometry.setIndex(null); g.m.geometry.dispose(); u.uNx.value.dispose(); u.uNz.value.dispose(); if (u.uRk.value) u.uR.value.dispose(); g.m.material.dispose(); q.g = null; mask[q.id * 4] = 0; mT.needsUpdate = true; }
+    // Geladen wird für den Punkt, zu dem die Ansicht gerade unterwegs ist, und zuerst, was dort im Bild liegt
+    const eye = new T3.PerspectiveCamera(), cone = new T3.Frustum(), cone4 = new T3.Matrix4(), ball = new T3.Sphere();
     function lod() {
-      const reach = small ? 75 : 120, p = cam.position, l = [];
-      for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); if (q.d < reach) { const cx = q.x + TX / 2 - view.x, cz = q.z + TZ / 2 - view.z; q.s = q.d + Math.hypot(cx, cz); l.push(q); } }
-      l.sort((a, b) => a.s - b.s); const want = new Set(l.slice(0, MAXT));
-      for (const q of tiles.values()) if (q.g && !want.has(q) && (q.d > reach * 1.2 || l.length > MAXT)) freeTile(q);
-      for (const q of want) if (!q.g && !q.p && loading < (small ? 2 : 1 + (sharp >= 1.5)) && (q.bad || 0) < 3) loadTile(q);
+      const to = flight ? flight.to : goal, reach = small ? 75 : 120, l = []; aim(to, eye); eye.projectionMatrix.copy(cam.projectionMatrix); cone.setFromProjectionMatrix(cone4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse.copy(eye.matrixWorld).invert())); const p = eye.position;
+      for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); if (q.d < reach * 2) { ball.center.set(q.x + TX / 2, 3, q.z + TZ / 2); ball.radius = Math.hypot(TX, TZ) / 2 + 3; q.s = q.d + Math.hypot(ball.center.x - to.x, ball.center.z - to.z) + (cone.intersectsSphere(ball) ? 0 : 150); l.push(q); } }
+      l.sort((a, b) => a.s - b.s); const near = l.filter(q => q.d < reach), want = new Set(near.slice(0, MAXT));
+      for (const q of tiles.values()) { q.want = want.has(q); if (q.g && !q.want && (q.d > reach * 1.2 || near.length > MAXT)) freeTile(q); }
+      let busy = loading; for (const q of want) if (!q.g && !q.p && busy < (small ? 5 : 8) && (q.bad || 0) < 3) { loadTile(q); busy++; }
+      if (!busy && !near.length && to.d < wide * 0.75) for (const q of l.slice(0, small ? 3 : 6)) if (!q.g && (q.bad || 0) < 3) fetchTile(q); // auf halbem Weg schon holen, was in der Bildmitte liegt
     }
     const tileAt = (x, z) => tiles.get(clamp(Math.floor((z + WZ / 2) / TZ), 0, meta.rows - 1) * meta.cols + clamp(Math.floor((x + WX / 2) / TX), 0, meta.cols - 1));
     const groundKm = (x, z) => { const q = tileAt(x, z); return gridH(q?.g || base, x, z); }, ground = (x, z) => groundKm(x, z) * U.uEx.value;
@@ -220,7 +265,8 @@
     const nameTowns = () => places.forEach(o => { o.e.textContent = lang === 'de' ? o.n : SUD[o.n] || o.n; o._w = 0; });
     async function streets() { // darf fehlen: dann bleibt die Karte ohne Straßen
       const j = await json('terrain/roads.json').catch(() => null); if (!j) return;
-      lanes = j.lines.flatMap(([c, la, lo, ...d]) => { let [x, z] = toXZ(la / 1e4, lo / 1e4); const r = []; for (let i = 0; i < d.length; i += 2) { la += d[i]; lo += d[i + 1]; const [X, Z] = toXZ(la / 1e4, lo / 1e4); r.push([c, x, z, X, Z]); x = X; z = Z; } return r; });
+      const l_ = j.lines.flatMap(([c, la, lo, ...d]) => { let [x, z] = toXZ(la / 1e4, lo / 1e4); const r = []; for (let i = 0; i < d.length; i += 2) { la += d[i]; lo += d[i + 1]; const [X, Z] = toXZ(la / 1e4, lo / 1e4); r.push([c, x, z, X, Z]); x = X; z = Z; } return r; });
+      team.all('lanes', l_); lanes = true;
       paint_(base, small ? 1024 : 2048, WX / (small ? 1024 : 2048) * 4, false); for (const q of tiles.values()) if (q.g) pave(q);
       places = j.towns.map(([n, la, lo, pop]) => { const [x, z] = toXZ(la, lo); return { x, z, pop, n }; });
       $('towns').replaceChildren(...places.map(o => { const e = document.createElement('span'); if (o.pop >= 40000) e.className = 'big'; return o.e = e; })); nameTowns(); lamps();
@@ -422,7 +468,7 @@
         vertexShader: `attribute float r;uniform float uPx,uEx,uDusk;varying float vA;void main(){vec4 p=modelViewMatrix*vec4(position.x,position.y*uEx,position.z,1.);float d=-p.z;p.z+=min(d*.03,6.);vA=uDusk;gl_PointSize=uDusk<.01?0.:clamp(uPx*r*2.*mix(.28,1.,smoothstep(15.,280.,d))/d,4.,150.);gl_Position=projectionMatrix*p;}`,
         fragmentShader: `varying float vA;void main(){vec2 d=(gl_PointCoord-.5)*2.;d.y*=1.7;float l=length(d);if(l>1.||vA<.01)discard;float a=pow(1.-l,2.6),c=smoothstep(.26,.0,l);gl_FragColor=vec4(mix(vec3(1.,.58,.20),vec3(1.,.90,.68),c),(a*.75+c*.6)*vA);}` }));
       m.frustumCulled = false; m.renderOrder = 2; scene.add(m); }
-    let last = performance.now(), lodAt = 0, needle = null;
+    let last = performance.now(), needle = null;
     function tick(now, step) {
       if (!step) ease(now - last);
       const dt = step ?? clamp((now - last) / 1000, 0, 0.06); last = now; size(); if (!calm || playing) U.uTime.value += dt;
@@ -434,7 +480,7 @@
       const g = ground(cam.position.x, cam.position.z) + 0.35; if (cam.position.y < g) { cam.position.y = g; cam.lookAt(view.x, view.y, view.z); } skiers(dt); clouds.material.uniforms.uShow.value = smooth(110, 330, view.d); clouds.visible = view.d > 110; const nd = Math.round(-view.a * 180 / Math.PI); if (needle !== nd) $('north').firstElementChild.style.transform = `rotate(${needle = nd}deg)`;
       const d = view.d, L = clamp(2 ** Math.ceil(Math.log2(d * 1.25 / 75)), 0.5, 32) * 75; U.uL.value = Math.min(L, WX * 1.05); U.uC.value.set(view.x, view.z);
       cam.near = clamp(d * 0.01, 0.05, 4); cam.far = Math.max(WX * 6, 400); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      if (now - lodAt > 250) { lodAt = now; lod(); document.body.classList.toggle('near', view.d < wide * 0.8); } R.render(scene, cam); labels();
+      install(); if (now - lodAt > 120) { lodAt = now; lod(); document.body.classList.toggle('near', view.d < wide * 0.8); } R.render(scene, cam); labels();
     }
     const nowT = (Date.now() - t0) / 36e5, stale = nowT > TT; $('slider').max = TT; build(); const linked = () => { try { return slugs.indexOf(decodeURIComponent(location.hash.slice(1))); } catch (e) { return -1; } }; sel = linked(); Object.assign(goal, homeView()); limit(goal); wide = goal.d; Object.assign(view, goal);
     setTime(stale ? 0 : clamp(nowT, 0, TT)); speak(); streets(); webcams(); if (sel >= 0) fly(sel); addEventListener('hashchange', () => { const i = linked(); if (i >= 0 && i !== sel) choose(i, true); });
