@@ -181,7 +181,7 @@
       const m = new T3.Mesh(g, base.m.material); m.frustumCulled = false; scene.add(m); }
 
     /* ---------- Detailkacheln ---------- */
-    const TX = WX / meta.cols, TZ = WZ / meta.rows, tiles = new Map(meta.tiles.filter(([r, c]) => inside(-WX / 2 + (c + .5) * TX, -WZ / 2 + (r + .5) * TZ) > -Math.hypot(TX, TZ) / 2).map(([r, c]) => [r * meta.cols + c, { r, c, id: r * meta.cols + c, x: -WX / 2 + c * TX, z: -WZ / 2 + r * TZ }])), MAXT = small ? 22 : 52; // so viele Kacheln höchstens zugleich
+    const TX = WX / meta.cols, TZ = WZ / meta.rows, tiles = new Map(meta.tiles.filter(([r, c]) => inside(-WX / 2 + (c + .5) * TX, -WZ / 2 + (r + .5) * TZ) > -Math.hypot(TX, TZ) / 2).map(([r, c]) => [r * meta.cols + c, { r, c, id: r * meta.cols + c, x: -WX / 2 + c * TX, z: -WZ / 2 + r * TZ }])), MAXT = small ? 14 : 36; // so viele Kacheln höchstens zugleich
     let loading = 0, lodAt = 0;
     const paint_ = async (g, w, reach, all) => { const u = g.m.material.uniforms; if (!lanes || u.uRk.value) return; const r = await team.ask('road', { x0: g.x0, z0: g.z0, sx: g.sx, sz: g.sz, w, reach, all }); if (g.gone || u.uRk.value) return; u.uR.value = roadMap(r); u.uRk.value = reach; };
     const RW = 512, REACH = 0.4, pave = q => paint_(q.g, RW, REACH, true), nets = new Map();
@@ -211,9 +211,9 @@
     // Geladen wird für den Punkt, zu dem die Ansicht gerade unterwegs ist, und zuerst, was dort im Bild liegt
     const eye = new T3.PerspectiveCamera(), cone = new T3.Frustum(), cone4 = new T3.Matrix4(), ball = new T3.Sphere();
     function lod() {
-      const to = flight ? flight.to : goal, reach = small ? 190 : 270, l = []; aim(to, eye); eye.projectionMatrix.copy(cam.projectionMatrix); cone.setFromProjectionMatrix(cone4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse.copy(eye.matrixWorld).invert())); const p = eye.position;
-      for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); q.want = false; if (q.d < reach * 1.5) { ball.center.set(q.x + TX / 2, 3, q.z + TZ / 2); ball.radius = Math.hypot(TX, TZ) / 2 + 3; q.in = cone.intersectsSphere(ball); q.s = q.d + 0.5 * Math.hypot(ball.center.x - to.x, ball.center.z - to.z) + (q.in ? 0 : 300); l.push(q); } }
-      l.sort((a, b) => a.s - b.s); const near = l.filter(q => q.d < (q.in ? reach : small ? 40 : 70)).slice(0, MAXT); for (const q of near) q.want = true; // alles im Bild, dazu ein schmaler Rand für das Verschieben
+      const to = flight ? flight.to : goal, reach = small ? 130 : 175, l = []; aim(to, eye); eye.projectionMatrix.copy(cam.projectionMatrix); cone.setFromProjectionMatrix(cone4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse.copy(eye.matrixWorld).invert())); const p = eye.position;
+      for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); q.want = false; if (q.d < reach * 1.5) { ball.center.set(q.x + TX / 2, 3, q.z + TZ / 2); ball.radius = Math.hypot(TX, TZ) / 2 + 3; q.in = cone.intersectsSphere(ball); q.s = q.d + 0.25 * Math.hypot(ball.center.x - to.x, ball.center.z - to.z) + (q.in ? 0 : 300); l.push(q); } }
+      l.sort((a, b) => a.s - b.s); const near = l.filter(q => q.d < (q.in ? reach : small ? 25 : 45)).slice(0, MAXT); for (const q of near) q.want = true; // alles im Bild, dazu ein schmaler Rand für das Verschieben
       const old = [...tiles.values()].filter(q => q.g && !q.want).sort((a, b) => a.d - b.d); let have = old.length + near.filter(q => q.g).length; while (old.length && (have > MAXT || old[old.length - 1].d > reach * 1.4)) { freeTile(old.pop()); have--; }
       for (const q of near) if (q.g) { const f = q.g.m.geometry, x = q.d > (f.index === q.g.N.ix2 ? 62 : 70) ? q.g.N.ix2 : q.g.N.ix; if (f.index !== x) f.setIndex(x); }
       let busy = loading; for (const q of near) if (!q.g && !q.p && busy < (small ? 6 : 10) && (q.bad || 0) < 3) { loadTile(q); busy++; }
