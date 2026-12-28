@@ -6,6 +6,7 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 import numpy as np
 import requests
@@ -19,21 +20,29 @@ PARS = ["tp", "rain", "2t", "2r"]
 LIMIT = 9_500_000                                   # die API erlaubt 10 Mio. Werte je NetCDF-Anfrage
 
 
+DOWN = set()                                        # Server, die in diesem Lauf nicht antworten
+
+
 def get(url, params=None, tries=6):
-    err = None
+    err, host, lost = None, urlparse(url).netloc, 0
+    if host in DOWN:
+        raise RuntimeError(f"{host} antwortet nicht")
     for k in range(tries):
         wait = 5 * 2 ** k
         try:
-            r = requests.get(url, params=params, timeout=300, headers={"User-Agent": "alpenschnee (GitHub Actions)"})
+            r = requests.get(url, params=params, timeout=(15, 150), headers={"User-Agent": "alpenschnee (GitHub Actions)"})
             if r.status_code == 200:
                 return r
             err = f"HTTP {r.status_code}: {r.text[:300]}"
             if r.status_code == 429:
-                wait = min(float(r.headers.get("ratelimit-reset", wait)) + 1, 900)
+                wait = min(float(r.headers.get("ratelimit-reset", wait)) + 1, 240)
             elif 400 <= r.status_code < 500:
                 break
         except requests.RequestException as e:
-            err = repr(e)
+            err, lost = repr(e), lost + 1
+            if lost == 2:                              # nicht weiter warten, auch nicht bei der nächsten Anfrage
+                DOWN.add(host)
+                break
         if k < tries - 1:
             print("warte", wait, "s:", err, file=sys.stderr, flush=True)  # stdout gehört GitHub Actions
             time.sleep(wait)
@@ -96,39 +105,54 @@ def fill(a, name):
     return np.where(bad, np.nanmean(a), a)
 
 
-def fetch(times, run=None, cache=None):
-    """Liefert je Stunde (tp, rain, 2t, 2r). Mit cache wird jede Stunde eines Laufs nur einmal geladen."""
+def download(times):
+    """Lädt Stunden in möglichst wenigen Anfragen, liefert (Stunde, Werte)."""
     la, lo = grid()
     f = lambda t: t.strftime("%Y-%m-%dT%H:%M")
-    name = lambda t: Path(cache) / f"{run:%Y%m%d%H}_{t:%Y%m%d%H}.npy"
-    if cache:
-        Path(cache).mkdir(parents=True, exist_ok=True)
-        for old in Path(cache).glob("*.npy"):
-            if old not in {name(t) for t in times}:
-                old.unlink()                           # anderer Lauf oder vergangene Stunde
-    todo = [t for t in times if not (cache and name(t).exists())]
-    step = max(1, LIMIT // (len(la) * len(lo) * len(PARS)))
-    print(f"{len(la)}×{len(lo)} Zellen, {len(times)} h, davon {len(todo)} neu laden", flush=True)
-    fresh, k = {}, 0
-    for t in times:
-        if t not in fresh and t in todo:
-            i = todo.index(t)
-            part = [q for n, q in enumerate(todo[i:i + step]) if q == t + timedelta(hours=n)]
-            q = get(f"{API}/grid/forecast/{SET}", {"parameters": ",".join(PARS), "output_format": "netcdf", "start": f(part[0]), "end": f(part[-1]),
-                    "bbox": f"{la[-1] - DLAT / 4:.4f},{lo[0] - DLON / 4:.4f},{la[0] + DLAT / 4:.4f},{lo[-1] + DLON / 4:.4f}"})
-            d = read_nc(q.content, la, lo, len(part))
-            for i, h in enumerate(part):
-                a = np.stack([fill(d[p][i], p) for p in PARS])
-                if cache:
-                    np.save(name(h), a.astype(np.float16))
-                    fresh[h] = None
-                else:
-                    fresh[h] = a
-            time.sleep(.5)
-        a = fresh.pop(t, None)
-        if a is None:
-            a = np.load(name(t)).astype(np.float32)
-        yield tuple(a)
+    step, i = max(1, LIMIT // (len(la) * len(lo) * len(PARS))), 0
+    while i < len(times):
+        part = [q for n, q in enumerate(times[i:i + step]) if q == times[i] + timedelta(hours=n)]
+        q = get(f"{API}/grid/forecast/{SET}", {"parameters": ",".join(PARS), "output_format": "netcdf", "start": f(part[0]), "end": f(part[-1]),
+                "bbox": f"{la[-1] - DLAT / 4:.4f},{lo[0] - DLON / 4:.4f},{la[0] + DLAT / 4:.4f},{lo[-1] + DLON / 4:.4f}"})
+        d = read_nc(q.content, la, lo, len(part))
+        for k, t in enumerate(part):
+            yield t, np.stack([fill(d[p][k], p) for p in PARS])
+        i += len(part)
+        time.sleep(.5)
+
+
+def fetch(times, run=None, cache=None):
+    """Liefert je Stunde (tp, rain, 2t, 2r). Mit cache wird jede Stunde eines Laufs nur einmal geladen."""
+    if not cache:
+        return (tuple(a) for _, a in download(times))
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    name = {t: cache / f"{run:%Y%m%d%H}_{t:%Y%m%d%H}.npy" for t in times}
+    todo, new = [t for t in times if not name[t].exists()], []
+    print(f"{len(times)} h, davon {len(todo)} neu laden", flush=True)
+    try:
+        for t, a in download(todo):
+            new.append(name[t])
+            np.save(name[t], a.astype(np.float16))
+    except Exception:
+        for q in new:                                  # halbe Läufe nicht behalten
+            q.unlink(missing_ok=True)
+        raise
+    for old in set(cache.glob("*.npy")) - set(name.values()):
+        old.unlink()                                   # anderer Lauf oder vergangene Stunde
+    return (tuple(np.load(name[t]).astype(np.float32)) for t in times)
+
+
+def saved(cache, now=None):
+    """Zuletzt geladener Lauf ab der laufenden Stunde, falls der Wetterserver ausfällt."""
+    now = (now or datetime.now(timezone.utc)).replace(minute=0, second=0, microsecond=0)
+    p = lambda q: datetime.strptime(q, "%Y%m%d%H").replace(tzinfo=timezone.utc)
+    have = sorted(tuple(p(k) for k in q.stem.split("_")) for q in Path(cache).glob("[0-9]*_[0-9]*.npy"))
+    run = have[-1][0] if have else None
+    times = [t for r, t in have if r == run and t >= now]
+    if len(times) < 6 or times != [now + timedelta(hours=k) for k in range(len(times))]:
+        raise RuntimeError("Kein brauchbarer Modelllauf im Zwischenspeicher")
+    return run, times
 
 
 class Sampler:
@@ -224,9 +248,16 @@ def main(terrain, areas, model, out, live):
 
     from . import stations
     terrain = Path(terrain)
-    run, times = latest()
-    if len(times) < 6:
-        raise RuntimeError("Der Modelllauf enthält zu wenige Stunden")
+    DOWN.clear()
+    try:
+        run, times = latest()
+        if len(times) < 6:
+            raise RuntimeError("Der Modelllauf enthält zu wenige Stunden")
+        hours = fetch(times, run, model)
+    except Exception as e:
+        run, times = saved(model)
+        print(f"::warning::Wetterserver nicht erreichbar, weiter mit dem Lauf von {run:%d.%m. %H} Uhr UTC:", e)
+        hours = fetch(times, run, model)
     st, nc = [], None                                  # beides verbessert die Prognose, sie läuft aber auch ohne
     try:
         st = stations.load()
@@ -237,7 +268,7 @@ def main(terrain, areas, model, out, live):
         print("Kurzfristprognose:", nc and nc[0])
     except Exception as e:
         print("::warning::Kurzfristprognose nicht verfügbar:", repr(e))
-    render(out, np.load(terrain / "oro.npy").astype(float), fetch(times, run, model), run, times, json.loads((Path(areas) / "resorts.json").read_text()), st, nc)
+    render(out, np.load(terrain / "oro.npy").astype(float), hours, run, times, json.loads((Path(areas) / "resorts.json").read_text()), st, nc)
     if st:
         stations.update(live, st, json.loads((Path(out) / "pred.json").read_text()))
     print("fertig:", run)

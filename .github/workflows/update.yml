@@ -127,6 +127,7 @@ jobs:
 
       - name: Prognose rechnen
         id: calc
+        timeout-minutes: 20
         env:
           IMPRESSUM: ${{ secrets.IMPRESSUM }}   # Anschrift nur hier, nicht im Repository
         run: |

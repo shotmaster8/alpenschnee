@@ -217,6 +217,28 @@ def test_cache_and_main(srv, small, tmp_path, monkeypatch):
     monkeypatch.setattr(nowcast, "load", lambda: 1 / 0)                         # Ausfall: Prognose läuft weiter
     go()
     assert json.loads((tmp_path / "data/status.json").read_text())["now"] is None
+    old = forecast.saved
+    monkeypatch.setattr(forecast, "saved", lambda c: old(c, TIMES[2]))          # Wetterserver weg: letzter Lauf ab der laufenden Stunde
+    monkeypatch.setattr(forecast, "latest", lambda: 1 / 0)
+    go()
+    s = json.loads((tmp_path / "data/status.json").read_text())
+    assert s["hours"] == 28 and s["start"] == TIMES[1].isoformat() and big() == n
+    with pytest.raises(RuntimeError):
+        old(tmp_path / "model", TIMES[-1])
+
+
+def test_silent_server(srv, monkeypatch):
+    calls = []
+
+    def dead(*a, **k):
+        calls.append(1)
+        raise forecast.requests.ReadTimeout()
+    monkeypatch.setattr(forecast.requests, "get", dead)
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            forecast.get("https://tot.example/x")
+    assert len(calls) == 2                                                      # nur einmal warten, dann ist der Server abgehakt
+    forecast.DOWN.clear()
 
 
 def test_all_networks(srv, monkeypatch):
