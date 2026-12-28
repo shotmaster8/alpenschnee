@@ -3,7 +3,7 @@
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, small = Math.min(innerWidth, innerHeight) < 600;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
   const langs = Object.keys(TEXT), store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* dann eben nicht gemerkt */ } } };
-  const ask = new URLSearchParams(location.search); let lang = [ask.get('lang'), store.get('lang'), ...(navigator.languages || []).map(x => x.slice(0, 2)), 'de'].find(x => langs.includes(x)), X = TEXT[lang];
+  const ask = new URLSearchParams(location.search); let lang = [document.documentElement.lang, 'de'].find(x => langs.includes(x)), X = TEXT[lang]; // jede Sprache hat ihre eigene Adresse, die index.html leitet ?lang= dorthin
   const say_ = (s, o) => s.replace(/\{(\w)\}/g, (_, k) => o[k]), tx = (k, a, b, c, d, e) => say_(X[k], { a, b, c, d, e });
   const fmt = (v, d = 0) => (Math.abs(v) < 0.5 / 10 ** d ? 0 : v).toLocaleString(X.loc, { minimumFractionDigits: d, maximumFractionDigits: d });
   const cmText = v => v < 0.5 ? '0' : fmt(v, v < 3 ? 1 : 0);
@@ -409,7 +409,10 @@
     function speak() {
       document.documentElement.lang = lang; document.title = X.title; document.querySelectorAll('[data-t]').forEach(e => { e.textContent = X[e.dataset.t]; }); document.querySelectorAll('[data-a]').forEach(e => e.setAttribute('aria-label', X[e.dataset.a])); $('find').placeholder = X.find; $('lang').value = lang;
       build(); nameTowns(); setPlay(); paint(); bars(); looks(); }
-    $('lang').onchange = e => { lang = e.target.value; X = TEXT[lang]; store.set('lang', lang); speak(); };
+    const tongue = l => { lang = l; X = TEXT[l]; store.set('lang', l); $('hint').hidden = true; try { history.replaceState(null, '', (l === 'de' ? '/' : `/${l}/`) + location.search + location.hash); } catch (e) { /* Adresse bleibt */ } speak(); };
+    $('lang').onchange = e => tongue(e.target.value);
+    { const l = (navigator.languages || []).map(x => x.slice(0, 2)).find(x => langs.includes(x)), h = $('hint'); // nicht umleiten, nur anbieten
+      if (l && l !== lang && !store.get('lang') && !only) { h.textContent = TEXT[l].here; h.lang = h.hreflang = l; h.href = l === 'de' ? '/' : `/${l}/`; h.hidden = false; h.onclick = e => { e.preventDefault(); tongue(l); }; } }
     $('how').onclick = () => { info(); $('info').showModal(); if (!score) json(LIVE).then(j => { if (j.scores?.length) { score = [j.scores.length, j.scores.reduce((a, s) => a + s.mae, 0) / j.scores.length]; info(); } }).catch(() => {}); };
     $('info').onclick = e => { if (e.target === $('info') || e.target.closest('.x')) $('info').close(); };
     addEventListener('keydown', e => { if (/INPUT|SELECT|BUTTON/.test(e.target.tagName)) return; if (e.code === 'Space') { e.preventDefault(); $('play').click(); } if (e.key === '+' || e.key === '=') zoom(0.6); if (e.key === '-') zoom(1.7); const w = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (w) { e.preventDefault(); if (flight) start(); const c = Math.cos(goal.a), n = Math.sin(goal.a), m = goal.d * 0.14; goal.x += (w[0] * c + w[1] * n) * m; goal.z += (-w[0] * n + w[1] * c) * m; limit(goal); used(); } });
@@ -482,7 +485,7 @@
     const put = (e, a) => { if (a) e.style.transform = `translate(${a[0]}px,${a[1]}px) translate(-50%,-100%)`; const v = a ? 'visible' : 'hidden'; if (e._v !== v) e.style.visibility = e._v = v; };
     let walls = [], wallsAt = -1e9; // Bedienfelder: dahinter kommt kein Schild
     function labels() {
-      if (last - wallsAt > 400) { wallsAt = last; const b = box.getBoundingClientRect(); walls = only ? [] : ['home', ...(document.body.classList.contains('near') ? [] : ['leadt']), 'tools', 'modes', 'nav'].map(k => $(k).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - b.left - 4, q.top - b.top - 4, q.right - b.left + 4, q.bottom - b.top + 4]); }
+      if (last - wallsAt > 400) { wallsAt = last; const b = box.getBoundingClientRect(); walls = only ? [] : ['home', ...(document.body.classList.contains('near') ? [] : ['leadt', 'hint']), 'tools', 'modes', 'nav'].map(k => $(k).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - b.left - 4, q.top - b.top - 4, q.right - b.left + 4, q.bottom - b.top + 4]); }
       const used = [], free = (a, w, h) => a && a[0] > w && a[0] < vw - w && a[1] > h && a[1] < vh - 6 && !walls.some(q => a[0] + w > q[0] && a[0] - w < q[2] && a[1] > q[1] && a[1] - h < q[3]) && !used.some(u => Math.abs(u[0] - a[0]) < u[2] + w + 12 && Math.abs(u[1] - a[1]) < h + 12) ? (used.push([...a, w]), a) : null, off = 0.3 * view.d / 60;
       const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; const q = only ? null : project(p.x, ground(p.x, p.z) + off, p.z), w = tags[i]._w; let a = free(q, w, 32); if (!a && q && famous.includes(i)) for (const [dx, dy] of [[0, 33], [w, 0], [-w, 0], [w, 33], [-w, 33], [0, -33]]) if (a = free([q[0] + dx, q[1] + dy], w, 32)) break; put(tags[i], a); };
       const near = view.d < wide * 0.72, many = near ? Math.min(resorts.length, Math.round(13 * Math.max(1, 850 / view.d) ** 1.35)) : famous.length; if (sel >= 0) one(sel); const least = view.d < 45 ? 5000 : view.d < 90 ? 12000 : view.d < 200 ? 40000 : 1e9; let room = 8;

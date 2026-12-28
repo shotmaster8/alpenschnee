@@ -146,6 +146,7 @@ jobs:
           if [ -f live/stations.json ]; then cp live/stations.json _site/live/; fi
           if [ -f areas/webcams.json ]; then cp areas/webcams.json _site/terrain/; fi
           if [ -f roads/roads.json ]; then cp roads/roads.json _site/terrain/; fi
+          python -m pipeline.pages _site   # Sprachen, Seiten je Skigebiet, sitemap.xml
           du -sh _site
       - if: steps.calc.outputs.fresh == 'true'
         uses: actions/cache/save@v6

@@ -33,10 +33,11 @@ GitHub startet geplante Läufe bei hoher Last verspätet. In öffentlichen Repos
 - `pipeline/terrain.py`: Höhenmodell, Kacheln, Modellhöhen
 - `pipeline/webcams.py`: Webcam-Links von den eigenen Websites der Skigebiete, jeder geprüft; `webcams.json` ergänzt oder ersetzt einzelne von Hand (Muster des Namens → Link, leer = keiner)
 - `pipeline/roads.py`: große Straßen und Talstädte aus dem OpenStreetMap-Auszug „Alps“ von Geofabrik, höchstens einmal je Monat neu
+- `pipeline/pages.py`: Startseite je Sprache (`/en/`, `/fr/`, `/it/`), Schneehöhen von 50 Skigebieten, Übersicht, `sitemap.xml`. Die Gebiete stehen in `pages.json`; die Adressen dort **nie ändern**, sonst laufen Links ins Leere
 - `pipeline/areas.py`: alle Skigebiete aus OpenSkiMap, einmal je Woche neu
 - Nur die Karte zum Einbetten: `?karte`, mit Hintergrundfarbe `?karte&grund=ffffff`
 - `config.json`: Kartenausschnitt
-- `site/`: die Webseite
+- `site/`: die Webseite; die anderen Sprachen entstehen erst beim Veröffentlichen
 - `tests/`: `pip install pytest "pandas<3" swe2hs && python -m pytest`
 
 ## So wird gerechnet

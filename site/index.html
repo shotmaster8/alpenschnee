@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><base href="/">
+<script>(function(){var q=new URLSearchParams(location.search),a=q.get('lang'),l=a;try{if(a)localStorage.setItem('lang',a);else if(location.pathname==='/')l=localStorage.getItem('lang')}catch(e){}if(!/^(de|en|fr|it)$/.test(l||'')||l===document.documentElement.lang)return;q.delete('lang');q=q.toString().replace(/=(?=&|$)/g,'');location.replace((l==='de'?'/':'/'+l+'/')+(q?'?'+q:'')+location.hash)})()</script>
 <title>SnowyAlps: Schneehöhe und Neuschnee auf der 3D-Karte</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#131d2e">
@@ -10,8 +11,8 @@
 <meta property="og:title" content="SnowyAlps">
 <meta property="og:description" content="Wo liegt Schnee, wo schneit es gerade? 3D-Karte der Alpen, stündlich neu.">
 <meta property="og:type" content="website"><meta property="og:url" content="https://snowyalps.com/">
-<meta property="og:image" content="https://snowyalps.com/preview.jpg?2?2"><meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://snowyalps.com/"><link rel="alternate" hreflang="de" href="https://snowyalps.com/?lang=de"><link rel="alternate" hreflang="en" href="https://snowyalps.com/?lang=en"><link rel="alternate" hreflang="fr" href="https://snowyalps.com/?lang=fr"><link rel="alternate" hreflang="it" href="https://snowyalps.com/?lang=it"><link rel="alternate" hreflang="x-default" href="https://snowyalps.com/">
+<meta property="og:image" content="https://snowyalps.com/preview.jpg?2"><meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://snowyalps.com/">
 <link rel="preload" href="fonts/sofia.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="terrain/net.webp" as="fetch" crossorigin><link rel="preload" href="terrain/oro.webp" as="fetch" crossorigin>
 <link rel="preload" href="terrain/over.webp" as="fetch" crossorigin media="(min-width:600px) and (min-height:600px)"><link rel="preload" href="terrain/over_s.webp" as="fetch" crossorigin media="(max-width:599px),(max-height:599px)">
@@ -33,7 +34,7 @@ h1,h2,h3,p{margin:0}button,select,input{font:inherit;color:inherit;border-radius
 #towns span{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;font-size:14px;color:#ffe3b5;background:#131d2ecc;padding:1px 5px 0}#towns .big{font-size:16px;font-weight:600}#towns .far{background:none;font-size:14px;color:#cfae78}
 #top{position:absolute;left:28px;top:22px;pointer-events:none;max-width:min(520px,calc(100% - 420px))}
 #home{font-size:21px;font-weight:800;letter-spacing:-.005em;pointer-events:auto;background:var(--base);padding:5px 10px 3px;margin-left:-10px}
-#lead{font-size:38px;font-weight:700;line-height:1.23;letter-spacing:-.012em;margin-top:12px;text-wrap:balance;transition:opacity .25s}#lead span{background:var(--base);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0 10px;margin-left:-10px}.near #lead{opacity:0}
+#lead{font-size:38px;font-weight:700;line-height:1.23;letter-spacing:-.012em;margin-top:12px;text-wrap:balance;transition:opacity .25s}#lead span{background:var(--base);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0 10px;margin-left:-10px}.near #lead,.near #hint{opacity:0;pointer-events:none}#hint{display:inline-block;pointer-events:auto;background:var(--base);padding:6px 10px 4px;margin:6px 0 0 -10px;font-weight:700;transition:opacity .25s}
 #tools{position:absolute;right:28px;top:22px;display:flex;background:var(--base)}#tools>*{height:44px;border-left:1px solid var(--line)}#tools>:first-child{border:0}
 #lens{padding:2px 16px 0;font-weight:700}#lang{appearance:none;background:none;border:0;border-left:1px solid var(--line);padding:2px 14px 0;font-weight:700;text-align:center}#lang option{background:var(--base)}
 #modes{position:absolute;left:28px;bottom:22px;background:var(--base);width:270px}
@@ -66,7 +67,7 @@ dialog{border:0;background:#fff;color:#131d2e;color-scheme:light;max-width:640px
 @media(min-width:861px) and (max-width:1100px){#when{width:76px;font-size:14px;line-height:1.2}}
 @media(max-width:860px){
  :root{--dock:calc(152px + env(safe-area-inset-bottom))}
- #top{left:14px;top:12px;max-width:calc(100% - 28px)}#home{margin-left:0;font-size:19px;height:44px;padding:2px 11px 0}#lead{font-size:22px;margin-top:8px;max-width:320px}#lead span{margin-left:0}
+ #top{left:14px;top:12px;max-width:calc(100% - 28px)}#hint{margin-left:0}#home{margin-left:0;font-size:19px;height:44px;padding:2px 11px 0}#lead{font-size:22px;margin-top:8px;max-width:320px}#lead span{margin-left:0}
  #tools{right:14px;top:12px}#lens{padding:2px 12px 0;max-width:46px;overflow:hidden;color:transparent;background:no-repeat 50%/22px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.4'%3E%3Cpath d='M10 3a7 7 0 100 14 7 7 0 000-14zM15 15l6 6'/%3E%3C/svg%3E")}
  #modes{left:14px;bottom:12px;width:min(186px,calc(100% - 84px))}fieldset span{padding:8px 2px 5px;font-size:12px;border-bottom-width:2px}#scale{padding:5px 7px 3px}#steps{height:7px}#ticks{margin:2px 0 3px}#scale small,#ticks{font-size:11px;line-height:1.3}#foot{padding:0 7px;gap:0 10px;font-size:11px}#foot a{padding:7px 0 6px}
  #nav{right:14px;bottom:12px}#plus,#minus{display:none!important}#nav #north{border:0}
@@ -83,10 +84,10 @@ dialog{border:0;background:#fff;color:#131d2e;color-scheme:light;max-width:640px
 <main id="stage">
   <canvas id="map" data-a="map"></canvas>
   <div id="towns" aria-hidden="true"></div><div id="tags"></div><div id="tip" hidden></div>
-  <div id="top"><button id="home">SnowyAlps</button><h1 id="lead"><span id="leadt"></span></h1></div>
+  <div id="top"><button id="home">SnowyAlps</button><h1 id="lead"><span id="leadt">Schneehöhe und Neuschnee in den Alpen</span></h1><a id="hint" hidden></a></div>
   <div id="tools"><button id="lens" data-t="search" aria-expanded="false" aria-controls="panel">Skigebiet suchen</button><select id="lang" data-a="lang"><option value="de">DE</option><option value="en">EN</option><option value="fr">FR</option><option value="it">IT</option></select></div>
   <div id="modes"><fieldset><label><input type="radio" name="look" id="look2" value="2" checked><span data-t="m2">Schneehöhe</span></label><label><input type="radio" name="look" id="look1" value="1"><span data-t="m1">Neuschnee</span></label><label><input type="radio" name="look" id="look0" value="0"><span data-t="m0">Natürlich</span></label></fieldset>
-    <div id="scale"><div id="steps"><i></i><i></i><i></i><i></i><i></i></div><p id="ticks"></p><small id="gap" data-t="gap"></small><small data-t="line"></small></div><nav id="foot"><a href="https://www.tiktok.com/@snowyalps.com" target="_blank" rel="noopener">TikTok</a></nav></div>
+    <div id="scale"><div id="steps"><i></i><i></i><i></i><i></i><i></i></div><p id="ticks"></p><small id="gap" data-t="gap"></small><small data-t="line"></small></div><nav id="foot"><a href="schneehoehen/" hreflang="de" data-t="tab">Schneehöhen</a><a href="https://www.tiktok.com/@snowyalps.com" target="_blank" rel="noopener">TikTok</a></nav></div>
   <div id="nav"><button id="plus" data-a="in">+</button><button id="minus" data-a="out">−</button><button id="north" data-a="north"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 1l5 11H7z" fill="#ff6a4d"/><path d="M12 23l5-11H7z" fill="#dfe6ee"/></svg></button><button id="how" data-t="how">Wie genau?</button></div>
   <p id="load" role="status">Gelände wird geladen …</p>
 </main>
@@ -102,7 +103,7 @@ dialog{border:0;background:#fff;color:#131d2e;color-scheme:light;max-width:640px
 <section id="panel"><header><input id="find" type="search" autocomplete="off"><button id="shut" data-a="close">×</button></header>
   <label id="sortl"><span data-t="sort">Sortieren nach</span><select id="sort"><option value="top" data-t="s_top">Bekanntheit</option><option value="km" data-t="s_km">Größe</option><option value="hoehe" data-t="s_hoehe">Schneehöhe</option><option value="neu" data-t="s_neu">Neuschnee</option><option value="name" data-t="s_name">Name</option></select></label>
   <div id="lh"><span data-t="c_top"></span><span data-t="c_h"></span><span data-t="c_n"></span></div><div id="list"></div><p id="none" data-t="none" hidden></p></section>
-<dialog id="info" aria-labelledby="ih"><h2 id="ih">Wie genau ist das?</h2><div id="itext"></div>
+<dialog id="info" aria-labelledby="ih"><h2 id="ih">Wie genau ist das?</h2><p data-t="about" style="margin:10px 0 6px"></p><p><a href="schneehoehen/" hreflang="de" data-t="tabl"></a></p><div id="itext"></div>
   <p id="credit" lang="de">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> über <a href="https://openskimap.org">OpenSkiMap</a>, ODbL. Straßen und Orte: © OpenStreetMap-Mitwirkende, ODbL, Auszug von Geofabrik. Prognose: GeoSphere Austria, CC BY 4.0, umgerechnet. Messwerte: GeoSphere Austria, WSL-Institut für Schnee- und Lawinenforschung SLF (<a href="https://www.slf.ch">www.slf.ch</a>) und Lawinenwarndienst Tirol, CC BY 4.0, Météo-France (Licence Ouverte 2.0), ARPA Lombardia und Open Data Hub Südtirol. Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA.</p>
   <button class="x" data-t="close">Schließen</button></dialog>
 <script src="text.js" defer></script><script src="three.min.js" defer></script><script src="app.js" defer></script>
