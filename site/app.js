@@ -131,7 +131,7 @@
       vec2 lying(){vec2 q=vU*uK.xy+uK.zw;q.y=clamp(q.y,.5/uHl,1.-.5/uHl)*.5;vec3 s=texture2D(uD,q).rgb;s=s*s*uCm;float k=clamp((vE-texture2D(uZ,vU*uG.xy+uG.zw).r*1000.)/500.,-2.,2.);
         return vec2(max(k<0.?mix(s.g,s.r,-k):mix(s.g,s.b,k),0.),texture2D(uD,q+vec2(0.,.5)).r)*uHasD;} // Schneehöhe und Vertrauen
       const vec2 WXZ=vec2(${WX.toFixed(3)},${WZ.toFixed(3)});
-      void main(){if(vS<.9&&texture2D(uE,vU).r<0.)discard;if(uOver>.5&&vS<.002){vec2 e=vec2(.8,0.)/WXZ;if(min(min(texture2D(uMask,vU+e.xy).r,texture2D(uMask,vU-e.xy).r),min(texture2D(uMask,vU+e.yx*WXZ.x/WXZ.y).r,texture2D(uMask,vU-e.yx*WXZ.x/WXZ.y).r))>.5)discard;}
+      void main(){if((vS<.9||uOver<.5)&&texture2D(uE,vU).r<0.)discard;if(uOver>.5&&vS<.002){vec2 e=vec2(.8,0.)/WXZ;if(min(min(texture2D(uMask,vU+e.xy).r,texture2D(uMask,vU-e.xy).r),min(texture2D(uMask,vU+e.yx*WXZ.x/WXZ.y).r,texture2D(uMask,vU-e.yx*WXZ.x/WXZ.y).r))>.5)discard;}
         if(vS>.9&&uOver>.5){gl_FragColor=vec4(pow(mix(vec3(.20,.17,.15),vec3(.33,.29,.26),smoothstep(0.,2500.,vE))*(uAmb+uSunC*.35),vec3(.4545)),1.);return;}
         vec3 n=vec3(texture2D(uNx,vT).r*2.-1.,0.,texture2D(uNz,vT).r*2.-1.);n.y=sqrt(max(1.-n.x*n.x-n.z*n.z,.02));n=normalize(n);float st=1.-n.y,cm=depth();
         float far=smoothstep(60.,320.,vD),nz=mix(noise(vP*5.6),.5,far),e=vE+(nz-.5)*220.;
@@ -181,7 +181,7 @@
       const m = new T3.Mesh(g, base.m.material); m.frustumCulled = false; scene.add(m); }
 
     /* ---------- Detailkacheln ---------- */
-    const TX = WX / meta.cols, TZ = WZ / meta.rows, tiles = new Map(meta.tiles.filter(([r, c]) => inside(-WX / 2 + (c + .5) * TX, -WZ / 2 + (r + .5) * TZ) > -Math.hypot(TX, TZ) / 2).map(([r, c]) => [r * meta.cols + c, { r, c, id: r * meta.cols + c, x: -WX / 2 + c * TX, z: -WZ / 2 + r * TZ }])), MAXT = small ? 7 : 16;
+    const TX = WX / meta.cols, TZ = WZ / meta.rows, tiles = new Map(meta.tiles.filter(([r, c]) => inside(-WX / 2 + (c + .5) * TX, -WZ / 2 + (r + .5) * TZ) > -Math.hypot(TX, TZ) / 2).map(([r, c]) => [r * meta.cols + c, { r, c, id: r * meta.cols + c, x: -WX / 2 + c * TX, z: -WZ / 2 + r * TZ }])), MAXT = small ? 22 : 52; // so viele Kacheln höchstens zugleich
     let loading = 0, lodAt = 0;
     const paint_ = async (g, w, reach, all) => { const u = g.m.material.uniforms; if (!lanes || u.uRk.value) return; const r = await team.ask('road', { x0: g.x0, z0: g.z0, sx: g.sx, sz: g.sz, w, reach, all }); if (g.gone || u.uRk.value) return; u.uR.value = roadMap(r); u.uRk.value = reach; };
     const RW = 512, REACH = 0.4, pave = q => paint_(q.g, RW, REACH, true), nets = new Map();
@@ -189,11 +189,13 @@
       const k = w * 1e4 + h; if (nets.has(k)) return nets.get(k); const n = w * h, ring = [], I = []; for (let i = 0; i < w; i++) ring.push(i); for (let j = 1; j < h; j++) ring.push(j * w + w - 1); for (let i = w - 2; i >= 0; i--) ring.push((h - 1) * w + i); for (let j = h - 2; j > 0; j--) ring.push(j * w);
       const Q = new Float32Array((n + ring.length) * 2), put = (o, a) => { Q[o * 2] = a % w / (w - 1); Q[o * 2 + 1] = (a / w | 0) / (h - 1); }; for (let o = 0; o < n; o++) put(o, o); ring.forEach((a, i) => put(n + i, a));
       for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i; I.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); } ring.forEach((a, i) => { const m = (i + 1) % ring.length; I.push(a, ring[m], n + i, n + i, ring[m], n + m); });
-      const r = { uv: new T3.BufferAttribute(Q, 2), sk: new T3.BufferAttribute(new Float32Array(n + ring.length).fill(1, n), 1), ix: new T3.BufferAttribute(new Uint32Array(I), 1) }; nets.set(k, r); return r;
+      const r = { uv: new T3.BufferAttribute(Q, 2), sk: new T3.BufferAttribute(new Float32Array(n + ring.length).fill(1, n), 1), ix: new T3.BufferAttribute(new Uint32Array(I), 1), ix2: null }; const J = []; // ferne Kacheln: jeder zweite Punkt, ein Viertel der Dreiecke
+      for (let j = 0; j < h - 1; j += 2) for (let i = 0; i < w - 1; i += 2) { const a = j * w + i, b = j * w + Math.min(i + 2, w - 1), c = Math.min(j + 2, h - 1) * w + i, d = c - i + Math.min(i + 2, w - 1); J.push(a, c, b, b, c, d); } ring.forEach((a, i) => { const m = (i + 1) % ring.length; J.push(a, ring[m], n + i, n + i, ring[m], n + m); });
+      r.ix2 = new T3.BufferAttribute(new Uint32Array(J), 1); nets.set(k, r); return r;
     }
     const raw = new Map(), ver = meta.v ? '?v=' + meta.v : ''; // geladene, noch gepackte Kacheln: beim Zurückkommen sofort da
     const pack = u => fetch(u, ver ? { cache: 'force-cache' } : {}).then(r => { if (!r.ok) throw Error(u + ' (' + r.status + ')'); return r.blob(); });
-    function fetchTile(q) { let b = raw.get(q.id); if (b) { raw.delete(q.id); raw.set(q.id, b); return b; } b = Promise.all(['t', 'n'].map(k => pack(`terrain/${k}_${q.r}_${q.c}.webp${ver}`))); b.catch(() => raw.delete(q.id)); raw.set(q.id, b); if (raw.size > (small ? 30 : 60)) raw.delete(raw.keys().next().value); return b; }
+    function fetchTile(q) { let b = raw.get(q.id); if (b) { raw.delete(q.id); raw.set(q.id, b); return b; } b = Promise.all(['t', 'n'].map(k => pack(`terrain/${k}_${q.r}_${q.c}.webp${ver}`))); b.catch(() => raw.delete(q.id)); raw.set(q.id, b); if (raw.size > (small ? 40 : 110)) raw.delete(raw.keys().next().value); return b; }
     const ready = []; // fertig gerechnet; je Bild kommt höchstens eine Kachel auf die Grafikkarte
     function loadTile(q) {
       if (q.g || q.p) return q.p; loading++;
@@ -201,20 +203,21 @@
     }
     function install() {
       const l = ready.shift(); if (!l) return; const [q, o] = l; q.p = null; loading--; if (!q.want) return;
-      const N_ = net(o.w, o.h), g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(o.P, 3)); g.setAttribute('uv', N_.uv); g.setAttribute('sk', N_.sk); g.setIndex(N_.ix); g.boundingSphere = new T3.Sphere(new T3.Vector3(q.x + TX / 2, 4, q.z + TZ / 2), Math.hypot(TX, TZ) / 2 + 20);
+      const N_ = net(o.w, o.h), g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(o.P, 3)); g.setAttribute('uv', N_.uv); g.setAttribute('sk', N_.sk); g.setIndex(q.d > 70 ? N_.ix2 : N_.ix); g.boundingSphere = new T3.Sphere(new T3.Vector3(q.x + TX / 2, 4, q.z + TZ / 2), Math.hypot(TX, TZ) / 2 + 20);
       const m = new T3.Mesh(g, terrainMat([o.nx, o.nz].map(a => grayTex(null, new T3.DataTexture(a, o.sw, o.sh))))), u = m.material.uniforms; if (o.road) { u.uR.value = roadMap(o.road); u.uRk.value = REACH; }
-      q.g = { m, G: o.G, gx: o.w, gz: o.h, x0: q.x, z0: q.z, sx: TX, sz: TZ }; scene.add(m); mask[q.id * 4] = 255; mT.needsUpdate = true; if (!o.road) pave(q); lodAt = 0;
+      q.g = { m, N: N_, G: o.G, gx: o.w, gz: o.h, x0: q.x, z0: q.z, sx: TX, sz: TZ }; scene.add(m); mask[q.id * 4] = 255; mT.needsUpdate = true; if (!o.road) pave(q); lodAt = 0;
     }
     function freeTile(q) { const g = q.g, u = g.m.material.uniforms; g.gone = true; scene.remove(g.m); for (const k of ['uv', 'sk']) g.m.geometry.deleteAttribute(k); g.m.geometry.setIndex(null); g.m.geometry.dispose(); u.uNx.value.dispose(); u.uNz.value.dispose(); if (u.uRk.value) u.uR.value.dispose(); g.m.material.dispose(); q.g = null; mask[q.id * 4] = 0; mT.needsUpdate = true; }
     // Geladen wird für den Punkt, zu dem die Ansicht gerade unterwegs ist, und zuerst, was dort im Bild liegt
     const eye = new T3.PerspectiveCamera(), cone = new T3.Frustum(), cone4 = new T3.Matrix4(), ball = new T3.Sphere();
     function lod() {
-      const to = flight ? flight.to : goal, reach = small ? 75 : 120, l = []; aim(to, eye); eye.projectionMatrix.copy(cam.projectionMatrix); cone.setFromProjectionMatrix(cone4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse.copy(eye.matrixWorld).invert())); const p = eye.position;
-      for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); if (q.d < reach * 2) { ball.center.set(q.x + TX / 2, 3, q.z + TZ / 2); ball.radius = Math.hypot(TX, TZ) / 2 + 3; q.s = q.d + Math.hypot(ball.center.x - to.x, ball.center.z - to.z) + (cone.intersectsSphere(ball) ? 0 : 150); l.push(q); } }
-      l.sort((a, b) => a.s - b.s); const near = l.filter(q => q.d < reach), want = new Set(near.slice(0, MAXT));
-      for (const q of tiles.values()) { q.want = want.has(q); if (q.g && !q.want && (q.d > reach * 1.2 || near.length > MAXT)) freeTile(q); }
-      let busy = loading; for (const q of want) if (!q.g && !q.p && busy < (small ? 5 : 8) && (q.bad || 0) < 3) { loadTile(q); busy++; }
-      if (!busy && !near.length && to.d < wide * 0.75) for (const q of l.slice(0, small ? 3 : 6)) if (!q.g && (q.bad || 0) < 3) fetchTile(q); // auf halbem Weg schon holen, was in der Bildmitte liegt
+      const to = flight ? flight.to : goal, reach = small ? 190 : 270, l = []; aim(to, eye); eye.projectionMatrix.copy(cam.projectionMatrix); cone.setFromProjectionMatrix(cone4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse.copy(eye.matrixWorld).invert())); const p = eye.position;
+      for (const q of tiles.values()) { const dx = Math.max(q.x - p.x, 0, p.x - q.x - TX), dz = Math.max(q.z - p.z, 0, p.z - q.z - TZ); q.d = Math.hypot(dx, dz, p.y); q.want = false; if (q.d < reach * 1.5) { ball.center.set(q.x + TX / 2, 3, q.z + TZ / 2); ball.radius = Math.hypot(TX, TZ) / 2 + 3; q.in = cone.intersectsSphere(ball); q.s = q.d + 0.5 * Math.hypot(ball.center.x - to.x, ball.center.z - to.z) + (q.in ? 0 : 300); l.push(q); } }
+      l.sort((a, b) => a.s - b.s); const near = l.filter(q => q.d < (q.in ? reach : small ? 40 : 70)).slice(0, MAXT); for (const q of near) q.want = true; // alles im Bild, dazu ein schmaler Rand für das Verschieben
+      const old = [...tiles.values()].filter(q => q.g && !q.want).sort((a, b) => a.d - b.d); let have = old.length + near.filter(q => q.g).length; while (old.length && (have > MAXT || old[old.length - 1].d > reach * 1.4)) { freeTile(old.pop()); have--; }
+      for (const q of near) if (q.g) { const f = q.g.m.geometry, x = q.d > (f.index === q.g.N.ix2 ? 62 : 70) ? q.g.N.ix2 : q.g.N.ix; if (f.index !== x) f.setIndex(x); }
+      let busy = loading; for (const q of near) if (!q.g && !q.p && busy < (small ? 6 : 10) && (q.bad || 0) < 3) { loadTile(q); busy++; }
+      if (!busy && !near.length && to.d < wide * 0.85) for (const q of l.slice(0, small ? 4 : 8)) if (!q.g && (q.bad || 0) < 3) fetchTile(q); // auf halbem Weg schon holen, was in der Bildmitte liegt
     }
     const tileAt = (x, z) => tiles.get(clamp(Math.floor((z + WZ / 2) / TZ), 0, meta.rows - 1) * meta.cols + clamp(Math.floor((x + WX / 2) / TX), 0, meta.cols - 1));
     const groundKm = (x, z) => { const q = tileAt(x, z); return gridH(q?.g || base, x, z); }, ground = (x, z) => groundKm(x, z) * U.uEx.value;
@@ -264,14 +267,39 @@
     let depthMap = null;
     async function layer() { const g = gen; U.uHasD.value = 0; depthMap = null; if (!st.depth) return; try { const m = await bitmap(await blob(dir + 'depth.webp?v=' + encodeURIComponent(st.made))); if (g !== gen) return; if (U.uD.value !== blank) U.uD.value.dispose(); depthMap = m; U.uD.value = texOf(m); U.uHasD.value = 1; } catch (e) { console.warn(e); } }
     const SUD = { Bozen: 'Bolzano', Meran: 'Merano', Brixen: 'Bressanone', Bruneck: 'Brunico', Leifers: 'Laives', Eppan: 'Appiano', 'Eppan an der Weinstraße': 'Appiano', 'Lana': 'Lana', 'Kaltern an der Weinstraße': 'Caldaro', Sterzing: 'Vipiteno' };
-    const nameTowns = () => places.forEach(o => { o.e.textContent = lang === 'de' ? o.n : SUD[o.n] || o.n; o._w = 0; });
+    const nameTowns = () => places.forEach(o => { o.e.textContent = o.far ? o.names[['de', 'en', 'fr', 'it'].indexOf(lang)] : lang === 'de' ? o.n : SUD[o.n] || o.n; o._w = 0; });
     async function streets() { // darf fehlen: dann bleibt die Karte ohne Straßen
       const j = await json('terrain/roads.json').catch(() => null); if (!j) return;
       const l_ = j.lines.flatMap(([c, la, lo, ...d]) => { let [x, z] = toXZ(la / 1e4, lo / 1e4); const r = []; for (let i = 0; i < d.length; i += 2) { la += d[i]; lo += d[i + 1]; const [X, Z] = toXZ(la / 1e4, lo / 1e4); r.push([c, x, z, X, Z]); x = X; z = Z; } return r; });
       team.all('lanes', l_); lanes = true;
       paint_(base, small ? 1024 : 2048, WX / (small ? 1024 : 2048) * 4, false); for (const q of tiles.values()) if (q.g) pave(q);
-      places = j.towns.map(([n, la, lo, pop]) => { const [x, z] = toXZ(la, lo); return { x, z, pop, n }; });
-      $('towns').replaceChildren(...places.map(o => { const e = document.createElement('span'); if (o.pop >= 40000) e.className = 'big'; return o.e = e; })); nameTowns(); lamps();
+      sketch(l_); places = [...j.towns.map(([n, la, lo, pop]) => { const [x, z] = toXZ(la, lo); return { x, z, pop, n }; }), ...far];
+      $('towns').replaceChildren(...places.map(o => { const e = document.createElement('span'); if (o.far) e.className = 'far'; else if (o.pop >= 40000) e.className = 'big'; return o.e = e; })); nameTowns(); lamps();
+    }
+    // Großstädte im Umland mit ihren Autobahnen, von Hand als Skizze gesetzt: [Namen de, en, fr, it], Breite, Länge, Wege vom Alpenrand
+    const CITIES = [
+      ['München,Munich,Munich,Monaco di Baviera', 48.137, 11.575, [47.85, 12.1, 47.88, 11.73, 48.02, 11.65], [47.7, 11.2, 47.8, 11.34, 47.95, 11.42, 48.08, 11.5]],
+      ['Stuttgart,Stuttgart,Stuttgart,Stoccarda', 48.775, 9.18, [47.6, 10.4, 47.73, 10.33, 47.98, 10.16, 48.22, 10.09, 48.42, 9.93, 48.6, 9.62, 48.69, 9.33]],
+      ['Zürich,Zurich,Zurich,Zurigo', 47.377, 8.54, [47.14, 9.03, 47.2, 8.8, 47.27, 8.6]], ['Bern,Bern,Berne,Berna', 46.948, 7.447, [46.72, 7.62, 46.87, 7.54]], ['Basel,Basel,Bâle,Basilea', 47.56, 7.59, [47.05, 8.28, 47.18, 8.08, 47.32, 7.82, 47.47, 7.72]],
+      ['Lyon,Lyon,Lyon,Lione', 45.764, 4.836, [45.57, 5.86, 45.57, 5.55, 45.59, 5.27, 45.66, 5.05]], ['Turin,Turin,Turin,Torino', 45.07, 7.686, [45.12, 7.3, 45.08, 7.5]], ['Mailand,Milan,Milan,Milano', 45.464, 9.19, [45.8, 9.06, 45.62, 9.02, 45.53, 9.1]],
+      ['Verona,Verona,Vérone,Verona', 45.438, 10.992, [45.6, 10.8, 45.5, 10.86]], ['Venedig,Venice,Venise,Venezia', 45.44, 12.32, [45.98, 12.32, 45.72, 12.28, 45.53, 12.24]], ['Ljubljana,Ljubljana,Ljubljana,Lubiana', 46.056, 14.505, [46.25, 14.34, 46.13, 14.44]],
+      ['Linz,Linz,Linz,Linz', 48.306, 14.286, [47.86, 13.2, 47.98, 13.6, 48.14, 14, 48.22, 14.22]], ['Wien,Vienna,Vienne,Vienna', 48.208, 16.373, [47.72, 16.08, 47.83, 16.22, 48.03, 16.3], [48.22, 14.3, 48.13, 14.87, 48.17, 15.6, 48.19, 16.1]]];
+    const FARY = 0.25, sketchW = { value: 1 }; let far = [];
+    function sketch(l_) { // gestrichelte Linien außerhalb des Geländes; der Anfang rastet auf die nächste Autobahn am Rand ein
+      const ends = l_.filter(l => l[0] === 1), P = [], S = [], I = [];
+      far = CITIES.map(([n, la, lo, ...ways]) => {
+        const [cx, cz] = toXZ(la, lo);
+        for (const w of ways) {
+          const q = []; for (let i = 0; i < w.length; i += 2) q.push(toXZ(w[i], w[i + 1])); q.push([cx, cz]); let best = 14; const [ax, az] = q[0]; for (const [, x, z] of ends) { const d = Math.hypot(x - ax, z - az); if (d < best) { best = d; q[0] = [x, z]; } }
+          const c = new T3.CatmullRomCurve3(q.map(([x, z]) => new T3.Vector3(x, 0, z)), false, 'centripetal'), L = c.getLength(), m = Math.max(8, Math.round(L / 1.5)); let was = false;
+          for (let i = 0; i <= m; i++) { const u = i / m, a = c.getPointAt(u), t = c.getTangentAt(u), out = inside(a.x, a.z) < 0.5; if (out) { const k = P.length / 3; P.push(a.x, -t.z, t.x, a.x, t.z, -t.x); S.push(a.z, u * L, L, a.z, u * L, L); if (was) I.push(k - 2, k - 1, k, k, k - 1, k + 1); } was = out; }
+        }
+        return { x: cx, z: cz, pop: 1e7, far: true, names: n.split(',') };
+      });
+      const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); g.setAttribute('s', new T3.Float32BufferAttribute(S, 3)); g.setIndex(I);
+      const m = new T3.Mesh(g, new T3.ShaderMaterial({ transparent: true, depthWrite: false, side: T3.DoubleSide, uniforms: { uW: sketchW }, vertexShader: `attribute vec3 s;uniform float uW;varying vec2 vS;varying float vF;void main(){vS=s.yz;vec4 p=modelViewMatrix*vec4(position.x+position.y*uW,${FARY},s.x+position.z*uW,1.);gl_Position=projectionMatrix*p;}`,
+        fragmentShader: `uniform float uW;varying vec2 vS;void main(){float n=max(3.,floor(vS.y/max(4.,uW*14.)+.5)),f=fract(vS.x/vS.y*n),e=fwidth(vS.x/vS.y*n);float a=smoothstep(0.,e,f)*(1.-smoothstep(.56,.56+e,f));gl_FragColor=vec4(vec3(.95,.76,.44),a*.62);}` }));
+      m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
     }
     let curves, tops, order;
     const wire = () => { const v = ([la, lo]) => { const [x, z] = toXZ(la, lo); return new T3.Vector3(x, 0, z); }; curves = resorts.map(r => r.path ? new T3.CatmullRomCurve3(r.path.map(v)) : null); tops = resorts.map(r => v(r.t)); }; wire();
@@ -314,14 +342,17 @@
     const plus = v => { const s = cmText(v); return s === '0' ? '0' : '+' + s; }, lies = (r, e) => r.d?.[e] ?? null, about = v => v < 10 ? fmt(v) : fmt(Math.round(v / 5) * 5);
     // Stärke in mm Wasser je Stunde: 1,5 mm sind bei Kälte rund 2 cm Schnee
     const power = p => p < 0.5 ? 0 : p < 1.5 ? 1 : 2, kind = (p, f) => p < 0.05 ? X.dry : f > 0.8 ? X.snow[power(p)] : f < 0.2 ? X.rain[power(p)] : X.mix;
-    // Beim Öffnen: je Region das meistbesuchte Skigebiet (Skier Visits nach L. Vanat 2026 und Seilbahnen Schweiz 2025/26)
-    const TOP = [[/^St\. Anton/, 'St. Anton'], [/^La Plagne/, 'La Plagne'], [/^Zermatt/, 'Zermatt'], [/^Skicircus Saalbach/, 'Saalbach'], [/^Campiglio/, 'Madonna di Campiglio'], [/^Val Gardena/, 'Gröden', 'Val Gardena'], [/^Arosa Lenzerheide/, 'Arosa Lenzerheide'], [/^Grindelwald - Wengen/, 'Grindelwald-Wengen'], [/^Planai/, 'Schladming'], [/^Alpe d'Huez/, "Alpe d'Huez"]];
-    let famous = [], prio = [], wide = 850;
+    // Beim Öffnen: je Region das meistbesuchte Skigebiet, zusammen zehn, die meistbesuchten zuerst
+    const TOP = [[/^Campiglio/, 'Madonna di Campiglio'], [/^La Plagne/, 'La Plagne'], [/^Val Gardena/, 'Gröden', 'Val Gardena'], [/^Skicircus Saalbach/, 'Saalbach'], [/^St\. Anton/, 'St. Anton'], [/^Planai/, 'Schladming'], [/^Alpe d'Huez/, "Alpe d'Huez"], [/^Brévent/, 'Chamonix'], [/^Zermatt/, 'Zermatt'], [/^Arosa Lenzerheide/, 'Arosa Lenzerheide']];
+    // Beliebtheit: Besuche je Winter ab etwa 0,7 Millionen. Rangfolge nach L. Vanat, International Report 2026, ergänzt um Montagne Leaders 2025/26 (Frankreich) und Vanat/Seilbahnen Schweiz 2024/25; dahinter nach Pistenkilometern
+    const BUSY = [/^Campiglio/, /^La Plagne/, /^Les Arcs/, /^Paradiski/, /^Val Gardena/, /^Skicircus Saalbach/, /^St\. Anton/, /^Lech/, /^Val Thorens/, /^SkiWelt/, /^Flachau$/, /^Wagrain/, /^Silvretta Arena/, /^Tignes/, /^Planai/, /^Alpe d'Huez/, /^Sölden/, /^Brévent/, /^Les Houches/, /^Les Grands Montets/, /^KitzSki/, /^Serfaus/, /^Les Ménuires/, /^Courchevel/, /^Méribel/, /^Zermatt/, /^Zillertal Arena/, /^Kronplatz/, /^Alta Badia/, /^Belvedere - Col Rodella/, /^Les Deux Alpes/, /^Le Grand Massif/, /^Arosa Lenzerheide/, /^Parsenn/, /^Livigno/, /^Grindelwald - Wengen/, /^Serre-Chevalier/, /^Avoriaz/, /^4 Vallées/, /^Corviglia/, /^Adelboden/, /^Mayrhofen/, /^Silvretta Montafon/, /^Hochzillertal/, /^Kaprun/, /^Stubaier/, /^Sestriere/, /^Evasion Mont/, /^Laax/, /^Châtel/, /^Schönried/, /^Morzine/, /^La Clusaz/, /^Aletsch/, /^Val Cenis/, /^Les Saisies/, /^Megève/, /^Le Grand-Bornand/, /^Villars/];
+    const CALL = [...TOP, [/^Belvedere - Col Rodella/, 'Canazei'], [/^Silvretta Arena/, 'Ischgl'], [/^4 Vallées/, 'Verbier'], [/^Parsenn/, 'Davos Parsenn'], [/^Corviglia/, 'St. Moritz'], [/^KitzSki/, 'Kitzbühel'], [/^Kaprun/, 'Kitzsteinhorn'], [/^Kronplatz/, 'Kronplatz', 'Plan de Corones'], [/^Galibier/, 'Valloire'], [/^Skigebiet Garmisch/, 'Garmisch-Classic'], [/^Le Grand Massif/, 'Flaine'], [/^Schönried/, 'Gstaad']]; // Namen, unter denen man die Gebiete kennt
+    let famous = [], prio = [], busy = [], wide = 850;
     let rows, tags; const land = l => { try { return new Intl.DisplayNames([lang], { type: 'region' }).of(l); } catch (e) { return l; } }, lands = r => [].concat(r.land || []);
     const plain = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').toLowerCase(), slug = r => plain(r.short || r.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     let slugs, words;
     function build() { // resorts sind nach Pistenkilometern sortiert
-      famous = TOP.map(([q]) => resorts.findIndex(r => q.test(r.name))).filter(i => i >= 0); if (famous.length < 5) famous = resorts.slice(0, 10).map((_, i) => i); prio = [...new Set([...famous, ...resorts.keys()])]; const nice = i => { const n = TOP.find(([q]) => q.test(resorts[i].name)); return n && (lang === 'de' ? n[1] : n[2] || n[1]); };
+      famous = TOP.map(([q]) => resorts.findIndex(r => q.test(r.name))).filter(i => i >= 0); if (famous.length < 5) famous = resorts.slice(0, 10).map((_, i) => i); busy = BUSY.flatMap(q => resorts.map((r, i) => q.test(r.name) ? i : -1).filter(i => i >= 0)); busy = [...new Set([...busy, ...resorts.keys()])]; prio = [...new Set([...famous, ...busy])]; const nice = i => { const n = CALL.find(([q]) => q.test(resorts[i].name)); return n && (lang === 'de' ? n[1] : n[2] || n[1]); };
       $('list').innerHTML = resorts.map((_, i) => `<button data-i="${i}"><span><em></em><small></small></span><b></b><i></i></button>`).join(''); $('tags').innerHTML = resorts.map((_, i) => `<button data-i="${i}" tabindex="-1"><span></span> <b></b></button>`).join('');
       rows = [...$('list').children]; tags = [...$('tags').children]; const seen = {}; slugs = resorts.map(r => { const a = slug(r); seen[a] = (seen[a] || 0) + 1; return seen[a] > 1 ? a + '-' + seen[a] : a; }); words = resorts.map(r => plain([r.name, r.find || '', ...lands(r).map(x => land(x) + ' ' + x)].join(' ')));
       resorts.forEach((r, i) => { const [n, k] = rows[i].children[0].children; n.textContent = r.name; k.textContent = tx('piste', fmt(r.km), lands(r).map(land).join(', ')); tags[i].children[0].textContent = nice(i) || r.short || r.name; });
@@ -331,7 +362,7 @@
     function paint() {
       const h = Math.min(TT - 1, t | 0), d = dateAt(t), v = resorts.map(r => lerp(r.s[0].c, t)), total = resorts.map((r, i) => lies(r, 0) == null ? null : lies(r, 0) + v[i]), by = $('sort').value;
       $('when').textContent = (matchMedia('(max-width:860px)').matches ? week(d, 'short').replace('.', '') : week(d)) + ' ' + clock(d); $('pos').style.left = t / TT * 100 + '%';
-      const rank = by === 'hoehe' ? total.map(x => x ?? -1) : by === 'neu' ? v : null; order = by === 'km' ? v.map((_, i) => i) : [...prio]; if (rank) order.sort((a, b) => rank[b] - rank[a] || a - b); else if (by === 'name') order.sort((a, b) => resorts[a].name.localeCompare(resorts[b].name, lang));
+      const rank = by === 'hoehe' ? total.map(x => x ?? -1) : by === 'neu' ? v : null; order = by === 'km' ? v.map((_, i) => i) : [...busy]; if (rank) order.sort((a, b) => rank[b] - rank[a] || a - b); else if (by === 'name') order.sort((a, b) => resorts[a].name.localeCompare(resorts[b].name, lang));
       const f = plain($('find').value.trim()).split(/\s+/).filter(Boolean); let hits = 0; order.forEach((i, k) => { rows[i].style.order = k; const no = f.some(w => !words[i].includes(w)); rows[i].hidden = no; if (!no) hits++; }); $('none').hidden = !!hits;
       resorts.forEach((r, i) => { rows[i].children[1].textContent = total[i] == null ? '–' : about(total[i]); rows[i].children[2].textContent = plus(v[i]); tagText(i, total[i], v[i]); rows[i].setAttribute('aria-pressed', i === sel); tags[i].classList.toggle('on', i === sel); });
       $('chosen').hidden = $('off').hidden = sel < 0; $('ask').hidden = sel >= 0; if (sel < 0) return;
@@ -449,13 +480,15 @@
     function size() { const w = box.clientWidth, h = box.clientHeight; if (w === vw && h === vh) return; vw = w; vh = h; R.setSize(w, h, false); cam.aspect = w / h; U.uPx.value = h * R.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); }
     const project = (x, y, z) => { q3.set(x, y, z).project(cam); return q3.z < 1 && Math.abs(q3.x) < 1.03 && Math.abs(q3.y) < 1.03 ? [(q3.x + 1) / 2 * vw, (1 - q3.y) / 2 * vh] : null; };
     const put = (e, a) => { if (a) e.style.transform = `translate(${a[0]}px,${a[1]}px) translate(-50%,-100%)`; const v = a ? 'visible' : 'hidden'; if (e._v !== v) e.style.visibility = e._v = v; };
+    let walls = [], wallsAt = -1e9; // Bedienfelder: dahinter kommt kein Schild
     function labels() {
-      const used = [], free = (a, w, h) => a && a[0] > w && a[0] < vw - w && a[1] > h && a[1] < vh - 6 && !used.some(u => Math.abs(u[0] - a[0]) < u[2] + w + 12 && Math.abs(u[1] - a[1]) < h + 12) ? (used.push([...a, w]), a) : null, off = 0.3 * view.d / 60;
+      if (last - wallsAt > 400) { wallsAt = last; const b = box.getBoundingClientRect(); walls = only ? [] : ['home', ...(document.body.classList.contains('near') ? [] : ['leadt']), 'tools', 'modes', 'nav'].map(k => $(k).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - b.left - 4, q.top - b.top - 4, q.right - b.left + 4, q.bottom - b.top + 4]); }
+      const used = [], free = (a, w, h) => a && a[0] > w && a[0] < vw - w && a[1] > h && a[1] < vh - 6 && !walls.some(q => a[0] + w > q[0] && a[0] - w < q[2] && a[1] > q[1] && a[1] - h < q[3]) && !used.some(u => Math.abs(u[0] - a[0]) < u[2] + w + 12 && Math.abs(u[1] - a[1]) < h + 12) ? (used.push([...a, w]), a) : null, off = 0.3 * view.d / 60;
       const one = i => { const p = tops[i]; tags[i]._w ||= tags[i].offsetWidth / 2 + 4; const q = only ? null : project(p.x, ground(p.x, p.z) + off, p.z), w = tags[i]._w; let a = free(q, w, 32); if (!a && q && famous.includes(i)) for (const [dx, dy] of [[0, 33], [w, 0], [-w, 0], [w, 33], [-w, 33], [0, -33]]) if (a = free([q[0] + dx, q[1] + dy], w, 32)) break; put(tags[i], a); };
       const near = view.d < wide * 0.72, many = near ? Math.min(resorts.length, Math.round(13 * Math.max(1, 850 / view.d) ** 1.35)) : famous.length; if (sel >= 0) one(sel); const least = view.d < 45 ? 5000 : view.d < 90 ? 12000 : view.d < 200 ? 40000 : 1e9; let room = 8;
-      const some = big => { for (const o of places) if (o.pop >= 40000 === big) { const a = room && o.pop >= least && !only ? free(project(o.x, ground(o.x, o.z), o.z), (o._w ||= o.e.offsetWidth / 2 + 6), 24) : null; put(o.e, a); if (a) room--; } };
+      const some = big => { for (const o of places) if (!o.far && o.pop >= 40000 === big) { const a = room && o.pop >= least && !only ? free(project(o.x, ground(o.x, o.z), o.z), (o._w ||= o.e.offsetWidth / 2 + 6), 24) : null; put(o.e, a); if (a) room--; } };
       const row = (from, to) => { for (let k = from; k < to; k++) { const i = prio[k]; if (i !== sel) { if (k < many) one(i); else put(tags[i], null); } } };
-      row(0, famous.length); some(true); row(famous.length, prio.length); some(false);
+      row(0, famous.length); for (const o of far) put(o.e, only ? null : (q => q && free([q[0], q[1] + (o.z > 10 ? 22 : 0)], (o._w ||= o.e.offsetWidth / 2 + 6), 20))(project(o.x, FARY, o.z))); some(true); row(famous.length, prio.length); some(false);
       put($('tip'), pick ? project(pick.x, ground(pick.x, pick.z3), pick.z3) : null);
     }
     // Zu langsam? Dann erst weniger scharf, dann weniger Flocken. Ausreißer und Hintergrund zählen nicht.
@@ -464,7 +497,7 @@
       if (sharp > Math.min(1, devicePixelRatio) + 0.01) { sharp = Math.max(Math.min(1, devicePixelRatio), sharp * 0.8); R.setPixelRatio(sharp); vw = 0; } else if (thin > 0.6) { thin *= 0.7; flakes[0].setDrawRange(0, Math.round(flakes[1] * thin)); } }
     /* ---------- Städte leuchten in der Nacht ---------- */
     function lamps() {
-      const p = [], q = []; for (const o of places) { p.push(o.x, groundKm(o.x, o.z) + 0.1, o.z); q.push(3 + Math.sqrt(o.pop / 1000) * 0.75); }
+      const p = [], q = []; for (const o of places) { p.push(o.x, o.far ? 0.05 : groundKm(o.x, o.z) + 0.1, o.z); q.push(o.far ? 11 : 3 + Math.sqrt(o.pop / 1000) * 0.75); }
       const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(p, 3)); g.setAttribute('r', new T3.Float32BufferAttribute(q, 1));
       const m = new T3.Points(g, new T3.ShaderMaterial({ transparent: true, depthWrite: false, blending: T3.AdditiveBlending, uniforms: { uPx: U.uPx, uEx: U.uEx, uDusk: dusk },
         vertexShader: `attribute float r;uniform float uPx,uEx,uDusk;varying float vA;void main(){vec4 p=modelViewMatrix*vec4(position.x,position.y*uEx,position.z,1.);float d=-p.z;p.z+=min(d*.03,6.);vA=uDusk;gl_PointSize=uDusk<.01?0.:clamp(uPx*r*2.*mix(.28,1.,smoothstep(15.,280.,d))/d,4.,150.);gl_Position=projectionMatrix*p;}`,
@@ -482,7 +515,7 @@
       const g = ground(cam.position.x, cam.position.z) + 0.35; if (cam.position.y < g) { cam.position.y = g; cam.lookAt(view.x, view.y, view.z); } skiers(dt); clouds.material.uniforms.uShow.value = smooth(110, 330, view.d); clouds.visible = view.d > 110; const nd = Math.round(-view.a * 180 / Math.PI); if (needle !== nd) $('north').firstElementChild.style.transform = `rotate(${needle = nd}deg)`;
       const d = view.d, L = clamp(2 ** Math.ceil(Math.log2(d * 1.25 / 75)), 0.5, 32) * 75; U.uL.value = Math.min(L, WX * 1.05); U.uC.value.set(view.x, view.z);
       cam.near = clamp(d * 0.01, 0.05, 4); cam.far = Math.max(WX * 6, 400); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      install(); if (now - lodAt > 120) { lodAt = now; lod(); document.body.classList.toggle('near', view.d < wide * 0.8); } R.render(scene, cam); labels();
+      sketchW.value = Math.max(0.12, view.d * 0.0012); install(); if (now - lodAt > 120) { lodAt = now; lod(); document.body.classList.toggle('near', view.d < wide * 0.8); } R.render(scene, cam); labels();
     }
     const nowT = (Date.now() - t0) / 36e5, stale = nowT > TT; $('slider').max = TT; build(); const linked = () => { try { return slugs.indexOf(decodeURIComponent(location.hash.slice(1))); } catch (e) { return -1; } }; sel = linked(); Object.assign(goal, homeView()); limit(goal); wide = goal.d; Object.assign(view, goal);
     setTime(stale ? 0 : clamp(nowT, 0, TT)); speak(); streets(); webcams(); if (sel >= 0) fly(sel); addEventListener('hashchange', () => { const i = linked(); if (i >= 0 && i !== sel) choose(i, true); });
