@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>SnowyAlps: Schneehöhe und Neuschnee auf der 3D-Karte</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#131d2e">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-48.png" sizes="48x48"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="description" content="Schneehöhe, Schneefall und Neuschnee der nächsten zwei Tage für über 280 Skigebiete auf einer 3D-Karte der Alpen. Kostenlos, stündlich neu.">
+<meta property="og:title" content="SnowyAlps">
+<meta property="og:description" content="Wo liegt Schnee, wo schneit es gerade? 3D-Karte der Alpen, stündlich neu.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://snowyalps.com/">
+<meta property="og:image" content="https://snowyalps.com/preview.jpg?2?2"><meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://snowyalps.com/"><link rel="alternate" hreflang="de" href="https://snowyalps.com/?lang=de"><link rel="alternate" hreflang="en" href="https://snowyalps.com/?lang=en"><link rel="alternate" hreflang="fr" href="https://snowyalps.com/?lang=fr"><link rel="alternate" hreflang="it" href="https://snowyalps.com/?lang=it"><link rel="alternate" hreflang="x-default" href="https://snowyalps.com/">
+<link rel="preload" href="fonts/sofia.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="terrain/net.webp" as="fetch" crossorigin><link rel="preload" href="terrain/oro.webp" as="fetch" crossorigin>
+<link rel="preload" href="terrain/over.webp" as="fetch" crossorigin media="(min-width:600px) and (min-height:600px)"><link rel="preload" href="terrain/over_s.webp" as="fetch" crossorigin media="(max-width:599px),(max-height:599px)">
+<style>
+@font-face{font-family:Sofia;src:url(fonts/sofia.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Sofia;src:url(fonts/sofia-ext.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF}
+:root{color-scheme:dark;--ink:#f3f6f9;--soft:#b4c0cf;--base:#131d2e;--line:#3a4a63;--lamp:#ffc566;--dock:112px}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0}body{background:var(--base);color:var(--ink);font:500 17px/1.35 Sofia,"Arial Narrow",sans-serif;overflow:hidden}
+h1,h2,h3,p{margin:0}button,select,input{font:inherit;color:inherit;border-radius:0}button,select{cursor:pointer}button{border:0;background:none;padding:0}a{color:inherit}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#stage{position:fixed;inset:0 0 var(--dock);overflow:hidden;background:#1a263d}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#map.drag{cursor:grabbing}
+#load{position:absolute;inset:auto 16px 46%;text-align:center;font-size:19px}
+#tags button,#tip{position:absolute;left:0;top:0;white-space:nowrap;padding:3px 7px 2px;font-size:16px;line-height:1.25;background:#131d2ed9;color:#fff}
+#tags button{visibility:hidden;pointer-events:none}#tags b{font-weight:800}#tags .on{background:#fff;color:#131d2e;font-size:18px;padding:4px 9px 3px}
+#tip{background:#fff;color:#131d2e;pointer-events:none}
+#towns span{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;font-size:14px;color:#ffe3b5;background:#131d2ecc;padding:1px 5px 0}#towns .big{font-size:16px;font-weight:600}
+#top{position:absolute;left:28px;top:22px;pointer-events:none;max-width:min(520px,calc(100% - 420px))}
+#home{font-size:21px;font-weight:800;letter-spacing:-.005em;pointer-events:auto;background:var(--base);padding:5px 10px 3px;margin-left:-10px}
+#lead{font-size:38px;font-weight:700;line-height:1.23;letter-spacing:-.012em;margin-top:12px;text-wrap:balance;transition:opacity .25s}#lead span{background:var(--base);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0 10px;margin-left:-10px}.near #lead{opacity:0}
+#tools{position:absolute;right:28px;top:22px;display:flex;background:var(--base)}#tools>*{height:44px;border-left:1px solid var(--line)}#tools>:first-child{border:0}
+#lens{padding:2px 16px 0;font-weight:700}#lang{appearance:none;background:none;border:0;border-left:1px solid var(--line);padding:2px 14px 0;font-weight:700;text-align:center}#lang option{background:var(--base)}
+#modes{position:absolute;left:28px;bottom:22px;background:var(--base);width:270px}
+fieldset{border:0;margin:0;padding:0;display:flex}fieldset label{flex:auto;text-align:center;cursor:pointer}fieldset input{position:absolute;opacity:0;pointer-events:none}fieldset span{display:block;padding:8px 6px 5px;font-size:15px;color:var(--soft);border-bottom:3px solid transparent;white-space:nowrap}fieldset :checked+span{color:#fff;font-weight:700;border-color:#fff}fieldset :focus-visible+span{outline:3px solid var(--lamp)}
+#scale{padding:8px 10px 6px;font-size:13px;color:var(--soft)}#steps{display:flex;height:10px}#steps i{flex:1}#ticks{display:flex;justify-content:space-between;color:#fff;font-weight:600;margin:3px 0 5px}#scale small{display:block;font-size:13px}
+#foot{display:flex;flex-wrap:wrap;gap:0 12px;padding:0 10px;border-top:1px solid var(--line);font-size:13px}#foot a{padding:8px 0 6px;color:var(--soft)}#foot a:hover{color:#fff}
+#steps i:nth-child(1){background:#d6ecfa}#steps i:nth-child(2){background:#83bfeb}#steps i:nth-child(3){background:#3c87d2}#steps i:nth-child(4){background:#2f4aa8}#steps i:nth-child(5){background:#85215f}
+#nav{position:absolute;right:28px;bottom:22px;width:46px;background:var(--base)}#nav button{display:grid;place-items:center;width:46px;height:44px;font-size:26px;line-height:1}#nav button+button{border-top:1px solid var(--line)}#nav button:hover,#tools button:hover,#lang:hover{background-color:#22304a}#nav #how{height:auto;font-size:14px;font-weight:600;line-height:1.1;padding:7px 2px 6px;min-height:44px;hyphens:auto;overflow-wrap:anywhere}
+#dock{position:fixed;left:0;right:0;bottom:0;height:var(--dock);background:var(--base);border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(250px,23%) auto minmax(0,1fr);gap:0 26px;padding:0 28px;align-items:center;z-index:6}
+#who{display:flex;align-items:center;gap:6px;align-self:stretch;border-right:1px solid var(--line);padding-right:16px}#chosen{flex:1;text-align:left;padding:6px 0}#name{display:block;font-size:24px;font-weight:800;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sumd{font-weight:700;font-size:19px}#sumn{color:var(--lamp);font-weight:700;font-size:19px;margin-left:9px}#off{width:44px;height:44px;font-size:24px;color:var(--soft)}#ask{text-align:left;color:var(--soft);min-height:44px;flex:1;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+#clockw{display:flex;align-items:center;gap:14px}#play{width:46px;height:46px;background:#fff;display:grid;place-items:center}#play::before{content:"";border-left:15px solid var(--base);border-block:9px solid transparent;margin-left:3px}#play.on::before{border:0;margin:0;width:15px;height:17px;border-inline:5px solid var(--base)}#when{font-size:19px;font-weight:700;width:172px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#track{position:relative;height:76px}#bars{position:absolute;inset:0 0 auto;height:34px;display:flex;align-items:flex-end;gap:1px}#bars i{flex:1;background:#fff}#bars .wet{background:#5fa8e8}
+#band{position:absolute;left:0;right:0;top:36px;height:12px}#band::after{content:"";position:absolute;inset:12px 0 -6px;background:repeating-linear-gradient(90deg,var(--soft) 0 1px,transparent 1px calc(100%/9))}
+#pos{position:absolute;top:-2px;width:3px;height:56px;margin-left:-1px;background:var(--lamp)}#now{position:absolute;top:48px;border:5px solid transparent;border-bottom-color:#fff;margin-left:-5px;border-top:0}
+#days span{position:absolute;top:56px;font-size:15px;color:var(--soft);white-space:nowrap;transform:translateX(-50%)}
+#slider{position:absolute;inset:-4px -10px auto;width:calc(100% + 20px);height:66px;margin:0;opacity:0;cursor:ew-resize}#track:focus-within #pos{outline:3px solid #fff}
+#grab{display:none}
+#panel,#card{position:fixed;z-index:5;background:var(--base);visibility:hidden;transition:transform .22s,visibility .22s}
+#panel{right:0;top:0;bottom:var(--dock);width:390px;padding:18px 22px;overflow-y:auto;border-left:1px solid var(--line);transform:translateX(100%)}#card{left:0;bottom:var(--dock);width:400px;padding:20px 28px 18px;border:1px solid var(--line);border-width:1px 1px 0 0;transform:translateY(100%)}.open{transform:none!important;visibility:visible!important}
+#panel header{display:flex;gap:10px}#find{flex:1;height:46px;padding:2px 12px 0;border:1px solid var(--soft);background:none}#find::placeholder{color:var(--soft)}#shut{width:46px;font-size:26px}
+#sortl{display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;color:var(--soft)}#sort{height:44px;border:0;background:var(--base);color:#fff;font-weight:700}
+#lh{display:grid;grid-template-columns:1fr 58px 52px;font-size:14px;color:var(--soft);border-bottom:1px solid var(--soft);padding-bottom:4px;text-align:right}#lh :first-child{text-align:left}
+#list{display:flex;flex-direction:column}#list button{display:grid;grid-template-columns:1fr 58px 52px;align-items:center;text-align:right;padding:9px 0 7px;border-bottom:1px solid var(--line);min-height:54px}#list button>span{text-align:left}#list em{font-style:normal;font-weight:600;display:block;line-height:1.2}#list small{color:var(--soft);font-size:14px}#list b{font-weight:800;font-size:19px}#list i{font-style:normal;color:var(--lamp);font-weight:600}#list [aria-pressed=true]{box-shadow:-22px 0 0 #22304a,22px 0 0 #22304a;background:#22304a}#list button:hover em{text-decoration:underline}#none{padding:20px 0;color:var(--soft)}
+#full{font-size:16px;color:var(--soft);font-weight:500;line-height:1.25}#card dl{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:14px 0 12px}#card dt{color:var(--soft)}#card dd{margin:0}#card dd b{font-size:44px;font-weight:800;line-height:1}#card dd b+span{font-weight:700}#dT,#dB{color:var(--lamp);font-weight:600}#sum{border-top:1px solid var(--line);padding-top:10px}#links{display:flex;gap:22px;margin-top:6px}#links>*{min-height:44px;display:flex;align-items:center;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+dialog{border:0;background:#fff;color:#131d2e;color-scheme:light;max-width:640px;width:calc(100% - 28px);max-height:86vh;padding:26px 30px;overflow-y:auto}dialog::backdrop{background:#0009}dialog h2{font-size:32px;font-weight:800;line-height:1.1}dialog h3{font-size:19px;margin:18px 0 3px}#credit{font-size:15px;color:#46556a}.x{height:46px;padding:2px 22px 0;background:#131d2e;color:#fff;font-weight:700;margin-top:18px}
+.only #top,.only #tools,.only #modes,.only #nav,.only #dock,.only #panel,.only #card,.only #towns{display:none}.only{--dock:0px}
+@media(max-width:1100px){#dock{grid-template-columns:minmax(200px,26%) auto minmax(0,1fr);gap:0 16px;padding:0 18px}#when{width:86px;font-size:17px;white-space:normal}#lead{font-size:31px}}
+@media(min-width:861px){:root{--dock:70px}#dock{grid-template-columns:minmax(210px,18%) auto minmax(0,1fr)}#name{font-size:18px}#sumd,#sumn{font-size:15px}#ask{font-size:15px}#off{width:36px;height:36px;font-size:20px}#clockw{gap:12px}#play{width:36px;height:36px}#play::before{border-left-width:12px;border-block-width:7px}#play.on::before{width:12px;height:14px;border-inline-width:4px}#when{font-size:16px;width:146px}
+ #track{height:54px}#bars{height:22px}#band{top:23px;height:8px}#band::after{inset:8px 0 -4px}#pos{height:37px}#now{top:31px;border-width:4px;border-top:0;margin-left:-4px}#days span{top:36px;font-size:13px}#slider{height:52px}}
+@media(min-width:861px) and (max-width:1100px){#when{width:76px;font-size:14px;line-height:1.2}}
+@media(max-width:860px){
+ :root{--dock:calc(152px + env(safe-area-inset-bottom))}
+ #top{left:14px;top:12px;max-width:calc(100% - 28px)}#home{margin-left:0;font-size:19px;height:44px;padding:2px 11px 0}#lead{font-size:22px;margin-top:8px;max-width:320px}#lead span{margin-left:0}
+ #tools{right:14px;top:12px}#lens{padding:2px 12px 0;max-width:46px;overflow:hidden;color:transparent;background:no-repeat 50%/22px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.4'%3E%3Cpath d='M10 3a7 7 0 100 14 7 7 0 000-14zM15 15l6 6'/%3E%3C/svg%3E")}
+ #modes{left:14px;bottom:12px;width:min(186px,calc(100% - 84px))}fieldset span{padding:8px 2px 5px;font-size:12px;border-bottom-width:2px}#scale{padding:5px 7px 3px}#steps{height:7px}#ticks{margin:2px 0 3px}#scale small,#ticks{font-size:11px;line-height:1.3}#foot{padding:0 7px;gap:0 10px;font-size:11px}#foot a{padding:7px 0 6px}
+ #nav{right:14px;bottom:12px}#plus,#minus{display:none!important}#nav #north{border:0}
+ #dock{grid-template-columns:auto minmax(0,1fr);grid-template-rows:14px 50px 82px;gap:0 14px;padding:0 16px;align-items:start}
+ #grab{display:block;grid-column:1/-1;height:26px;margin-top:-6px;justify-self:center;width:90px;position:relative}#grab::before{content:"";position:absolute;left:29px;right:29px;top:13px;height:3px;background:var(--soft)}
+ #who{grid-column:1/-1;border:0;padding:0;align-self:center;width:100%}#chosen{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;padding:8px 0}#name{font-size:22px}#sumd,#sumn{font-size:18px}#off{width:34px;margin-right:-8px}
+ #clockw{flex-direction:column;gap:3px;align-items:flex-start}#play{width:44px;height:44px}#when{width:auto;min-width:74px;font-size:15px}
+ #panel{left:0;width:auto;top:27%;transform:translateY(100%);border:0;border-top:1px solid var(--soft);padding:14px 16px}#card{width:auto;right:0;padding:16px 16px 8px;border-width:1px 0 0}
+}
+@media(max-height:480px) and (min-width:600px){:root{--dock:70px}#lead{display:none}#scale small{display:none}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="map" data-a="map"></canvas>
+  <div id="towns" aria-hidden="true"></div><div id="tags"></div><div id="tip" hidden></div>
+  <div id="top"><button id="home">SnowyAlps</button><h1 id="lead"><span id="leadt"></span></h1></div>
+  <div id="tools"><button id="lens" data-t="search" aria-expanded="false" aria-controls="panel">Skigebiet suchen</button><select id="lang" data-a="lang"><option value="de">DE</option><option value="en">EN</option><option value="fr">FR</option><option value="it">IT</option></select></div>
+  <div id="modes"><fieldset><label><input type="radio" name="look" id="look2" value="2" checked><span data-t="m2">Schneehöhe</span></label><label><input type="radio" name="look" id="look1" value="1"><span data-t="m1">Neuschnee</span></label><label><input type="radio" name="look" id="look0" value="0"><span data-t="m0">Natürlich</span></label></fieldset>
+    <div id="scale"><div id="steps"><i></i><i></i><i></i><i></i><i></i></div><p id="ticks"></p><small id="gap" data-t="gap"></small><small data-t="line"></small></div><nav id="foot"><a href="datenschutz.html" data-t="priv">Datenschutz</a><a href="https://www.tiktok.com/@snowyalps.com" target="_blank" rel="noopener">TikTok</a></nav></div>
+  <div id="nav"><button id="plus" data-a="in">+</button><button id="minus" data-a="out">−</button><button id="north" data-a="north"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 1l5 11H7z" fill="#ff6a4d"/><path d="M12 23l5-11H7z" fill="#dfe6ee"/></svg></button><button id="how" data-t="how">Wie genau?</button></div>
+  <p id="load" role="status">Gelände wird geladen …</p>
+</main>
+<footer id="dock">
+  <button id="grab" data-a="more"></button>
+  <div id="who"><button id="ask" data-t="pick">Skigebiet antippen oder suchen</button><div id="pickd" style="display:contents"><button id="chosen" hidden aria-expanded="false" aria-controls="card"><span id="name"></span><span id="sumd"></span><span id="sumn"></span></button><button id="off" data-a="off">×</button></div></div>
+  <div id="clockw"><button id="play"></button><div id="when"></div></div>
+  <div id="track"><div id="bars"></div><div id="band"></div><div id="days"></div><i id="now"></i><i id="pos"></i><input type="range" id="slider" min="0" max="55" step="0.05" value="0" data-a="time"></div>
+</footer>
+<section id="card"><h2 id="full"></h2>
+  <dl><div><dt><span data-t="top">Berg</span>, <span id="zT"></span></dt><dd><b id="cmT">–</b><span> cm</span><br><span id="dT"></span><br><span id="wT"></span></dd></div><div><dt><span data-t="valley">Tal</span>, <span id="zB"></span></dt><dd><b id="cmB">–</b><span> cm</span><br><span id="dB"></span><br><span id="wB"></span></dd></div></dl>
+  <p id="sum"></p><div id="links"><a id="cam" target="_blank" rel="noopener" data-t="cam" hidden>Webcam</a><a id="web" target="_blank" rel="noopener" data-t="site" hidden>Website</a><button id="share" data-t="share">Link teilen</button></div></section>
+<section id="panel"><header><input id="find" type="search" autocomplete="off"><button id="shut" data-a="close">×</button></header>
+  <label id="sortl"><span data-t="sort">Sortieren nach</span><select id="sort"><option value="top" data-t="s_top">Bekanntheit</option><option value="km" data-t="s_km">Größe</option><option value="hoehe" data-t="s_hoehe">Schneehöhe</option><option value="neu" data-t="s_neu">Neuschnee</option><option value="name" data-t="s_name">Name</option></select></label>
+  <div id="lh"><span data-t="c_top"></span><span data-t="c_h"></span><span data-t="c_n"></span></div><div id="list"></div><p id="none" data-t="none" hidden></p></section>
+<dialog id="info" aria-labelledby="ih"><h2 id="ih">Wie genau ist das?</h2><div id="itext"></div>
+  <p id="credit" lang="de">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> über <a href="https://openskimap.org">OpenSkiMap</a>, ODbL. Straßen und Orte: © OpenStreetMap-Mitwirkende, ODbL, Auszug von Geofabrik. Prognose: GeoSphere Austria, CC BY 4.0, umgerechnet. Messwerte: GeoSphere Austria, WSL-Institut für Schnee- und Lawinenforschung SLF (<a href="https://www.slf.ch">www.slf.ch</a>) und Lawinenwarndienst Tirol, CC BY 4.0, Météo-France (Licence Ouverte 2.0), ARPA Lombardia und Open Data Hub Südtirol. Gelände: enthält veränderte Daten von Copernicus DEM GLO-30, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und ESA.</p>
+  <button class="x" data-t="close">Schließen</button></dialog>
+<script>if(!new URLSearchParams(location.search).has("karte")){var g=document.createElement("script");g.async=true;g.src="https://gc.zgo.at/count.js";g.dataset.goatcounter="https://snowyalps.goatcounter.com/count";document.head.append(g)}</script>
+<script src="text.js?v=24fa79c5" defer></script><script src="three.min.js" defer></script><script src="app.js?v=24fa79c5" defer></script>
+</body>
+</html>
