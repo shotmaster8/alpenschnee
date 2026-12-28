@@ -1,0 +1,20 @@
+name: Filmdaten
+on:
+  push:
+    branches: [filmdaten]
+permissions:
+  contents: write
+jobs:
+  holen:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p o/terrain o/data o/live o/fonts && cd o
+          B=https://snowyalps.com
+          g(){ curl -sfL --retry 3 "$B/$1" -o "$1" || echo "fehlt $1"; }
+          for f in index.html app.js text.js three.min.js icon.svg terrain/meta.json terrain/webcams.json terrain/roads.json terrain/net.webp terrain/oro.webp terrain/over.webp terrain/over_s.webp data/status.json data/resorts.json data/depth.webp live/stations.json fonts/sofia.woff2 fonts/sofia-ext.woff2; do g $f; done
+          H=$(jq .hours data/status.json)
+          for h in $(seq -w 0 $H); do for k in s w; do g data/$k$h.webp; done; done
+          jq -r '.tiles[]|"terrain/t_\(.[0])_\(.[1]).webp\nterrain/n_\(.[0])_\(.[1]).webp"' terrain/meta.json | xargs -P 12 -I{} curl -sfL --retry 3 "$B/{}" -o {}
+          git init -q -b filmdaten-fertig; git config user.name bot; git config user.email bot@users.noreply.github.com; git add -A; git commit -qm Daten
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" filmdaten-fertig
